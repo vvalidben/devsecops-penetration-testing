@@ -1,0 +1,24 @@
+# Same project/service identity as the top-level Compose file. No host bind mounts.
+name: devsecops-lab
+
+services:
+  target:
+    image: ${APP_IMAGE:-localhost:${REGISTRY_PORT:-5000}/devsecops/target-app:bootstrap}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${TARGET_PORT:-8000}:8000"
+    networks:
+      - lab
+    mem_limit: 256m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  lab:
+    name: devsecops-lab_lab
+    external: true
+

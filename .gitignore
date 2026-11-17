@@ -1,0 +1,10 @@
+.env
+.venv/
+.validation/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+evidence/
+.secrets/
+*.zip
+
