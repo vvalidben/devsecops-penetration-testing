@@ -1,5 +1,12 @@
 name: devsecops-target
 services:
+  data-init:
+    image: ${APP_IMAGE:?Set the scanned registry digest}
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 10001:10001 /data && chmod 700 /data"]
+    volumes:
+      - devflow_data:/data
+    restart: "no"
   target:
     image: ${APP_IMAGE:?Set the scanned registry digest}
     restart: unless-stopped
@@ -11,6 +18,9 @@ services:
     security_opt: [no-new-privileges:true]
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
     ports:
       # This is inside DinD. Its outer port binds to host 127.0.0.1 only.
       - "8500:8000"
