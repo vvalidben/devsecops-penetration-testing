@@ -182,7 +182,7 @@ and confirm `.env`, `.secrets/` and `evidence/` are absent before committing.
 ```powershell
 git status --short
 git add app.py requirements.txt Dockerfile .dockerignore Jenkinsfile docker-compose.yml deploy jenkins security scripts/sprint4.py scripts/lab.py tests README.md SPRINT3.md SPRINT4.md audit
-git add -u lab_secrets.py
+git add -u
 git diff --cached --check
 git diff --cached --stat
 git commit -m "Sprint 4: harden application and enforce blocking quality gates"

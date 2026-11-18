@@ -196,14 +196,23 @@ def verify(args):
         injected = lab.request(lab.TARGET + '/api/users?' + urlencode({'name': "' OR 1=1 -- "}))[0]
         if injected['count'] != 0:
             raise RuntimeError('SQL injection regression')
-        container = docker('compose', 'exec', '-T', 'agent', 'docker', 'compose', '-p', 'devsecops-target',
-                           '-f', '/opt/quality/deploy.yml', 'ps', '-q', 'target', capture=True).strip()
+        container = docker('compose', 'exec', '-T', 'agent', 'docker', 'ps',
+                           '--filter', 'label=com.docker.compose.project=devsecops-target',
+                           '--filter', 'label=com.docker.compose.service=target',
+                           '--format', '{{.ID}}', capture=True).strip()
+        if not container or '\n' in container:
+            raise RuntimeError('Expected exactly one running target container')
         details = json.loads(docker('compose', 'exec', '-T', 'agent', 'docker', 'inspect', container, capture=True))[0]
         host = details['HostConfig']
         if details['Config']['User'] != '10001:10001' or not host['ReadonlyRootfs'] or 'ALL' not in host['CapDrop']:
             raise RuntimeError('Container runtime hardening missing')
         if details['State']['Health']['Status'] != 'healthy' or details['Config']['Image'] != image:
             raise RuntimeError('Container health/image mismatch')
+        scanned = json.loads((evidence / 'trivy-image.json').read_text(encoding='utf-8'))
+        image_details = json.loads(docker('compose', 'exec', '-T', 'agent', 'docker', 'image',
+                                          'inspect', image, capture=True))[0]
+        if scanned.get('Metadata', {}).get('DiffIDs') != image_details['RootFS']['Layers']:
+            raise RuntimeError('The running filesystem layers differ from the scanned image')
         values = json.loads((PRIVATE / 'jenkins-credentials.json').read_text())
         registry_url = lab.REGISTRY.replace('http://', 'https://', 1)
         tls = ssl.create_default_context(cafile=str(PRIVATE / 'registry/tls.crt'))
@@ -220,6 +229,34 @@ def verify(args):
             tags = json.load(response).get('tags', [])
         if status['version'] not in tags:
             raise RuntimeError('Deployed version missing from authenticated registry')
+        # Docker 29 may identify an image by its OCI index, whereas Trivy records
+        # its config digest. Verify the content-addressed index -> manifest ->
+        # config chain instead of incorrectly comparing those different hashes.
+        def manifest(digest):
+            request = Request(registry_url + '/v2/devsecops/target-app/manifests/' + digest,
+                headers={**lab.auth(values['registry_user'], values['registry_password']),
+                         'Accept': 'application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json'})
+            with urlopen(request, context=tls, timeout=10) as response:
+                payload = response.read()
+            if 'sha256:' + hashlib.sha256(payload).hexdigest() != digest:
+                raise RuntimeError('Registry manifest content digest mismatch')
+            return json.loads(payload)
+        pinned = image.rsplit('@', 1)[1]
+        descriptor = manifest(pinned)
+        runtime_descriptor = details.get('ImageManifestDescriptor', {}).get('digest')
+        platform_digest = pinned
+        if 'manifests' in descriptor:
+            matches = [entry for entry in descriptor['manifests']
+                       if entry.get('platform', {}).get('architecture') == image_details['Architecture']
+                       and entry.get('platform', {}).get('os') == image_details['Os']]
+            if len(matches) != 1:
+                raise RuntimeError('Expected exactly one manifest for the running platform')
+            platform_digest = matches[0]['digest']
+            descriptor = manifest(platform_digest)
+        if runtime_descriptor and platform_digest != runtime_descriptor:
+            raise RuntimeError('The runtime manifest differs from the pinned registry manifest')
+        if descriptor['config']['digest'] != scanned['Metadata']['ImageID']:
+            raise RuntimeError('The registry image config differs from the scanned config')
         for service in ('jenkins', 'agent'):
             selected = docker('compose', 'ps', '-q', service, capture=True).strip()
             configuration = json.loads(docker('inspect', selected, capture=True))[0]
@@ -228,7 +265,9 @@ def verify(args):
         report.update({'commit': commit, 'image': image, 'container_id': container,
                        'uid': '10001', 'read_only': True, 'cap_drop': host['CapDrop'],
                        'sql_injected_count': injected['count'], 'registry_tls_verified': True,
-                       'anonymous_registry_status': 401, 'jenkins_and_agent_host_socket': False})
+                       'anonymous_registry_status': 401, 'jenkins_and_agent_host_socket': False,
+                       'scanned_config_digest': scanned['Metadata']['ImageID'],
+                       'platform_manifest_digest': platform_digest, 'scanned_layers_match': True})
     (evidence / 'verification.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
 
