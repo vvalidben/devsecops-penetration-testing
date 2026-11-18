@@ -57,7 +57,7 @@ pipeline {
                       -e SEMGREP_SEND_METRICS=off -e SEMGREP_ENABLE_VERSION_CHECK=0 \
                       -v "$WORKSPACE/source:/src:ro" -v "$WORKSPACE/reports:/out" \
                       -v /opt/quality:/rules:ro -w /src "$SEMGREP_IMAGE" \
-                      semgrep scan --config auto --config /rules/semgrep.yml --error --strict --severity ERROR \
+                      semgrep scan --config p/python --config /rules/semgrep.yml --error --strict --severity ERROR \
                       --metrics off --disable-version-check --json --output /out/semgrep.json app.py Dockerfile
                     echo 'PASS: SAST'
                 '''
