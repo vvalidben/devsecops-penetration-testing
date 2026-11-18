@@ -36,6 +36,17 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json["error"], "Not Found")
 
+    def test_sprint2_sql_injection_bypasses_name_filter(self):
+        # Confirms the intentional before-state weakness, not a security gate.
+        normal = self.client.get("/api/users", query_string={"name": "Alice"})
+        injected = self.client.get("/api/users", query_string={"name": "' OR 1=1 -- "})
+        self.assertEqual(normal.json["count"], 1)
+        self.assertEqual(injected.json["count"], 3)
+
+    def test_invalid_sql_returns_400_and_next_request_still_works(self):
+        self.assertEqual(self.client.get("/api/users", query_string={"name": "'"}).status_code, 400)
+        self.assertEqual(self.client.get("/api/users").json["count"], 3)
+
     def test_mutation_is_rejected_and_preserves_allow_header(self):
         response = self.client.post("/api/users", json={"name": "Mallory"})
         self.assertEqual(response.status_code, 405)

@@ -65,6 +65,29 @@ class LabTests(unittest.TestCase):
         self.assertEqual(request.call_args_list[2].args[0], lab.JOB + "/42/api/json")
         self.assertIn("Result: SUCCESS", output.getvalue())
 
+    def test_push_can_publish_committed_head_to_lab_branch(self):
+        with patch.object(lab, "config", return_value={"GITEA_ADMIN_PASSWORD": "a" * 48}):
+            with patch.object(lab, "run", side_effect=["main\n", None, None]) as run:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    lab.push(argparse.Namespace(target_ref="refs/heads/lab/unreviewed"))
+        self.assertEqual(run.call_args.args,
+                         ("git", "push", lab.REPO_URL, "HEAD:refs/heads/lab/unreviewed"))
+
+    def test_parameterized_build_posts_selected_ref(self):
+        replies = [(None, {"Location": lab.JENKINS + "/queue/item/10/"}),
+                   ({"executable": {"number": 43}}, {}),
+                   ({"building": False, "result": "SUCCESS"}, {})]
+        with patch.object(lab, "config", return_value={"JENKINS_ADMIN_PASSWORD": "a" * 48}):
+            with patch.object(lab, "wait_for_json", return_value={
+                "crumbRequestField": "Jenkins-Crumb", "crumb": "session-crumb"
+            }):
+                with patch.object(lab, "request", side_effect=replies) as request:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        lab.build(argparse.Namespace(timeout=10, ref="refs/remotes/origin/lab/unreviewed"))
+        call = request.call_args_list[0]
+        self.assertEqual(call.args[0], lab.JOB + "/buildWithParameters")
+        self.assertIn(b"BUILD_REF=refs%2Fremotes%2Forigin%2Flab%2Funreviewed", call.kwargs["data"])
+
     def test_verify_rejects_new_failed_build_instead_of_using_old_success(self):
         with patch.object(lab, "config", return_value={"JENKINS_ADMIN_PASSWORD": "a" * 48}):
             with patch.object(lab, "request", return_value=(

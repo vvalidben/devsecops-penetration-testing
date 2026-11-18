@@ -1,4 +1,14 @@
-# Sprint 1 — Lab infrastructure and baseline CI/CD
+# DevSecOps lab — Sprint 1 baseline and Sprint 2 vulnerable state
+
+The current working version contains the intentional Sprint 2 vulnerabilities.
+See [SPRINT2.md](SPRINT2.md) for the two-commit secret-history exercise, Jenkins
+misconfiguration steps, exact startup/push/build commands and verification.
+Sprint 1 is preserved in commit `ae071ab`; its original evidence remains in
+`evidence/`. Sprint 2 verification writes under `evidence/sprint2/`.
+The instructions below document the original Sprint 1 setup; the current target
+now contains SQL injection, old dependencies and a root-running image. The
+optional Sprint 2 Jenkins configuration also enables unreviewed-ref builds and
+exposes a fake global deployment key. No scanning gates have been added.
 
 This repository implements the lightweight Gitea + Jenkins option for the 5CIR
 project **DevSecOps Penetration Testing: Advanced Audit of a CI/CD Infrastructure**.

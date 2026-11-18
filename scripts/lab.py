@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,8 +166,15 @@ def push(_args):
     })
     # extraHeader expects the field name as well as the field value.
     environment["GIT_CONFIG_VALUE_0"] = "Authorization: " + environment["GIT_CONFIG_VALUE_0"]
-    run("git", "push", REPO_URL, "main:main", env=environment)
-    print(f"Pushed main to {REPO_URL}")
+    target_ref = getattr(_args, "target_ref", None)
+    refspec = "main:main"
+    if target_ref:
+        if not target_ref.startswith("refs/heads/"):
+            raise RuntimeError("--target-ref must be a full refs/heads/ branch reference")
+        run("git", "check-ref-format", target_ref)
+        refspec = f"HEAD:{target_ref}"
+    run("git", "push", REPO_URL, refspec, env=environment)
+    print(f"Pushed {refspec} to {REPO_URL}")
 
 
 def build(args):
@@ -175,8 +182,14 @@ def build(args):
     headers = auth("labadmin", values["JENKINS_ADMIN_PASSWORD"])
     crumb = wait_for_json(f"{JENKINS}/crumbIssuer/api/json", headers)
     post_headers = {**headers, crumb["crumbRequestField"]: crumb["crumb"]}
+    ref = getattr(args, "ref", None)
+    action, payload = "build", b""
+    if ref:
+        action = "buildWithParameters"
+        payload = urlencode({"BUILD_REF": ref}).encode()
+        post_headers["Content-Type"] = "application/x-www-form-urlencoded"
     _, response_headers = request(
-        f"{JOB}/build", method="POST", headers=post_headers, data=b"", raw=True
+        f"{JOB}/{action}", method="POST", headers=post_headers, data=payload, raw=True
     )
     queue_url = response_headers.get("Location")
     if not queue_url or urlparse(queue_url).netloc != urlparse(JENKINS).netloc:
@@ -245,8 +258,8 @@ def verify(_args):
         "image": image, "image_id": expected_id, "commit": commit,
         "container_id": container_id, "endpoints": responses,
     }
-    evidence = ROOT / "evidence"
-    evidence.mkdir(exist_ok=True)
+    evidence = ROOT / getattr(_args, "evidence_dir", "evidence")
+    evidence.mkdir(parents=True, exist_ok=True)
     (evidence / "baseline.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     console, _ = request(build_url + "consoleText", headers=headers, raw=True)
     (evidence / "jenkins-console.txt").write_text(console, encoding="utf-8")
@@ -262,7 +275,7 @@ def verify(_args):
     )
     print(json.dumps(report, indent=2))
     print("PASS: latest build green, image in registry, matching healthy deployment, three endpoints.")
-    print("Saved baseline.json, jenkins-console.txt and jenkins-plugins.json in evidence/")
+    print(f"Saved baseline.json, jenkins-console.txt and jenkins-plugins.json in {evidence}")
 
 
 def credentials(_args):
@@ -275,12 +288,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, function in (("init", init_env), ("bootstrap", bootstrap),
-                           ("push", push), ("verify", verify), ("credentials", credentials)):
+                           ("verify", verify), ("credentials", credentials)):
         commands.add_parser(name).set_defaults(function=function)
+    push_parser = commands.add_parser("push")
+    push_parser.add_argument("--target-ref", help="Publish HEAD to a full refs/heads/ reference")
+    push_parser.set_defaults(function=push)
     build_parser = commands.add_parser("build")
     build_parser.add_argument("--timeout", type=int, default=900)
+    build_parser.add_argument("--job", choices=["sprint1-baseline", "sprint2-unverified"], default="sprint1-baseline")
+    build_parser.add_argument("--ref", help="BUILD_REF for the Sprint 2 unverified-ref job")
     build_parser.set_defaults(function=build)
     args = parser.parse_args()
+    global JOB
+    if args.command == "build":
+        JOB = f"{JENKINS}/job/{args.job}"
+        if args.ref and args.job != "sprint2-unverified":
+            parser.error("--ref requires --job sprint2-unverified")
     try:
         args.function(args)
     except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as error:

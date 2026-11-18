@@ -1,5 +1,6 @@
 **
 !app.py
+!lab_secrets.py
 !requirements.txt
 !Dockerfile
 

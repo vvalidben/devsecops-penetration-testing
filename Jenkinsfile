@@ -30,6 +30,11 @@ pipeline {
             steps {
                 sh '''
                     set -eu
+                    # INTENTIONAL disclosure of a fake global secret. Do not dump
+                    # the complete environment: the controller has real lab auth.
+                    if [ -n "${PROD_DEPLOY_KEY:-}" ]; then
+                      printf 'PROD_DEPLOY_KEY=%s\\n' "$PROD_DEPLOY_KEY"
+                    fi
                     docker version
                     docker build \
                       --build-arg APP_VERSION="$IMAGE_TAG" \
