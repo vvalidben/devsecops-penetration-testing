@@ -149,11 +149,11 @@ It checks out the selected branch but ignores that branch's Jenkinsfile.
    rules are extended by a deterministic negative-test canary rule. Any finding
    blocks the pipeline. Historical scans remain the separate Sprint 3 audit;
    retired fixture history does not silently become a broad secret allowlist.
-2. **SAST:** Semgrep `--config auto --config /rules/semgrep.yml --error --strict
-   --severity ERROR --metrics off`. Auto rules plus local SQL-taint, unsafe-shell,
+2. **SAST:** Semgrep `--config p/python --config /rules/semgrep.yml --error --strict
+   --severity ERROR --metrics off`. Public Python rules plus local SQL-taint, unsafe-shell,
    eval/debug and root-user rules run on application/Dockerfile code. ERROR is
    Semgrep's high-severity level. Tool/configuration errors also fail the build.
-   Auto rules require access to the Semgrep registry; code is analyzed locally.
+   The public ruleset requires access to the Semgrep registry; code is analyzed locally. An explicit ruleset supports metrics being disabled, unlike auto.
 3. **Build and vulnerability gates:** Trivy scans `requirements.txt`, the image
    is built, and Trivy scans its archive using `--exit-code 1 --severity
    HIGH,CRITICAL --scanners vuln`. No `--ignore-unfixed`, `|| true`, catchError or
