@@ -19,12 +19,16 @@ LABEL org.opencontainers.image.title="devsecops-target" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}"
 RUN apk upgrade --no-cache \
-    && addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app
+    && addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app \
+    && mkdir /data && chown 10001:10001 /data
 WORKDIR /app
 COPY --from=dependencies /opt/venv /opt/venv
 RUN /opt/venv/bin/python -m pip uninstall -y pip setuptools wheel \
     && /usr/local/bin/python -m pip uninstall -y pip setuptools wheel
 COPY --chown=10001:10001 app.py ./
+COPY --chown=10001:10001 templates/ ./templates/
+COPY --chown=10001:10001 static/ ./static/
+ENV DEVFLOW_DATA_DIR=/data
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 \

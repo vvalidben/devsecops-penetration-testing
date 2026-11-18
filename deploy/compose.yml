@@ -4,6 +4,8 @@ services:
     image: ${APP_IMAGE:?Set the scanned registry digest}
     restart: unless-stopped
     user: "10001:10001"
+    volumes:
+      - devflow_data:/data
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -18,3 +20,5 @@ services:
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
+volumes:
+  devflow_data: {}

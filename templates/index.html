@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="theme-color" content="#191d2c">
+  <meta name="description" content="DevFlow — a thoughtful workspace for your projects, tasks and team.">
+  <title>DevFlow — Project workspace</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#overview"><span class="brand-mark">d<span>f</span></span>DevFlow<span class="brand-dot"></span></a>
+      <div class="workspace-switch"><span class="workspace-icon">E</span><div><strong id="workspace-label">Your workspace</strong><span>Shared workspace</span></div><span class="workspace-check">✓</span></div>
+      <p class="nav-label">WORKSPACE</p>
+      <nav id="navigation"></nav>
+      <div class="sidebar-bottom"><div class="workspace-note"><span class="live-dot"></span><strong>A little focus. A lot of progress.</strong><p>Your next great idea starts with a small task.</p><button class="sidebar-cta" data-action="new-task">Create a task <span>↗</span></button></div><a href="#settings" class="sidebar-settings" data-nav="settings"><span data-icon="settings"></span>Workspace settings</a><div class="sidebar-profile"><span class="avatar violet">ES</span><div><strong>EMSI Studio</strong><span>Local workspace</span></div><span class="online-dot"></span></div></div>
+    </aside>
+    <div class="sidebar-shade" id="sidebar-shade"></div>
+    <div class="workspace-main">
+      <header class="topbar"><div class="topbar-left"><button class="icon-button mobile-toggle" id="menu-toggle" aria-label="Open navigation"><span data-icon="menu"></span></button><span class="breadcrumb-root">Workspace</span><span class="breadcrumb-slash">/</span><span id="breadcrumb">Overview</span></div><div class="topbar-right"><button class="search-trigger" data-action="search"><span data-icon="search"></span><span>Search anything...</span><kbd>Ctrl K</kbd></button><span class="topbar-divider"></span><span class="avatar small violet" title="Shared workspace">ES</span></div></header>
+      <main id="main" tabindex="-1"><div class="loading-screen"><span class="spinner"></span><p>Opening your workspace…</p></div></main>
+      <footer class="app-footer"><span>Made for work that matters.</span><span>DevFlow <span class="footer-dot">·</span> EMSI 5CIR</span></footer>
+    </div>
+  </div>
+  <dialog id="editor-dialog" aria-labelledby="dialog-title"><form id="editor-form"><div class="dialog-heading"><div><span class="eyebrow" id="dialog-eyebrow">WORKSPACE</span><h2 id="dialog-title">Create a task</h2></div><button type="button" class="icon-button" data-action="close-dialog" aria-label="Close dialog"><span data-icon="x"></span></button></div><div id="dialog-fields"></div><p class="form-error" id="form-error" role="alert"></p><div class="dialog-footer"><div id="dialog-secondary"></div><div class="button-group"><button type="button" class="button secondary" data-action="close-dialog">Cancel</button><button type="submit" class="button primary" id="save-button">Create task</button></div></div></form></dialog>
+  <dialog id="search-dialog" aria-labelledby="search-title"><div class="search-dialog-head"><span data-icon="search"></span><label class="sr-only" id="search-title" for="global-search">Search projects and tasks</label><input id="global-search" type="search" placeholder="Search projects and tasks…" autocomplete="off"><button class="key-button" data-action="close-search">Esc</button></div><div id="search-results"></div><div class="search-hint">Search by title, description or project name.</div></dialog>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title"><form method="dialog"><span class="confirm-symbol" data-icon="alert"></span><h2 id="confirm-title">Delete this task?</h2><p id="confirm-message"></p><div class="button-group"><button class="button secondary" value="cancel">Cancel</button><button class="button danger" value="confirm" id="confirm-button">Delete task</button></div></form></dialog>
+  <div class="toast-region" id="toasts" role="status" aria-live="polite"></div>
+  <noscript><div class="noscript">DevFlow needs JavaScript for its interactive workspace. Please enable it and reload this page.</div></noscript>
+</body>
+</html>

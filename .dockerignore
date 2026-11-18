@@ -2,4 +2,10 @@
 !app.py
 !requirements.txt
 !Dockerfile
+!templates/
+!templates/**
+!static/
+!static/**
+!tests/
+!tests/test_app.py
 

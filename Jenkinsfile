@@ -57,8 +57,8 @@ pipeline {
                       -e SEMGREP_SEND_METRICS=off -e SEMGREP_ENABLE_VERSION_CHECK=0 \
                       -v "$WORKSPACE/source:/src:ro" -v "$WORKSPACE/reports:/out" \
                       -v /opt/quality:/rules:ro -w /src "$SEMGREP_IMAGE" \
-                      semgrep scan --config p/python --config /rules/semgrep.yml --error --strict --severity ERROR \
-                      --metrics off --disable-version-check --json --output /out/semgrep.json app.py Dockerfile
+                      semgrep scan --config p/python --config p/javascript --config /rules/semgrep.yml --error --strict --severity ERROR \
+                      --metrics off --disable-version-check --json --output /out/semgrep.json app.py Dockerfile static templates
                     echo 'PASS: SAST'
                 '''
             }
@@ -74,6 +74,13 @@ pipeline {
                       --format json --output /out/trivy-dependencies.json /src/requirements.txt
                     docker build --pull --build-arg APP_VERSION="$IMAGE_TAG" --build-arg VCS_REF="$COMMIT_SHA" \
                       --tag "$APP_IMAGE" "$WORKSPACE/source"
+                    docker run --rm --read-only --user 10001:10001 --cap-drop ALL \
+                      --security-opt no-new-privileges --memory 512m --network none \
+                      --tmpfs /data:uid=10001,gid=10001 --tmpfs /tmp:uid=10001,gid=10001 \
+                      -v "$WORKSPACE/source/tests:/tests:ro" "$APP_IMAGE" \
+                      python -m unittest discover -s /tests -p test_app.py -v > reports/unit-tests.txt 2>&1
+                    cat reports/unit-tests.txt
+                    echo 'PASS: application workflow tests'
                     docker image save --output "$WORKSPACE/image.tar" "$APP_IMAGE"
                     docker run --rm --cpus 2 --memory 1g \
                       -v "$WORKSPACE:/work:ro" -v "$WORKSPACE/reports:/out" \
