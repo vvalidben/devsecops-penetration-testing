@@ -96,6 +96,9 @@ To create or replace the Secret Text manually:
 5. Remove `PROD_DEPLOY_KEY` from **Manage Jenkins → System → Global properties →
    Environment variables**. The setup already removes it.
 
+The boot hook creates missing credentials only; later rotations made in the
+Jenkins UI persist across restarts and reconfiguration.
+
 Jenkins masks credential bindings in console logs. It has no GitLab-style
 “protected variable” checkbox: the folder/job permissions and trusted pipeline
 definition enforce that protection. Masking cannot stop a malicious authorized
@@ -217,6 +220,9 @@ Open `http://localhost:8180/job/release/job/sprint4-main/` for the build and
 
 Use a separate worktree based on the clean main commit. Only the canary file is
 committed. This is a synthetic scanner fixture and never an operational key.
+The configured lab already contains `quality/negative`; to repeat that test,
+run only the final two commands below. Use a new branch/worktree name when
+creating another independent test fixture.
 
 ```powershell
 git worktree add -b quality/negative .validation/s4-negative main

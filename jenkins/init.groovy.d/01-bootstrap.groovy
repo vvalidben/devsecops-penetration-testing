@@ -88,7 +88,7 @@ def pipeline = new File('/opt/quality/Jenkinsfile').text
         entries.each { entry ->
             def old = credentialStore.getCredentials(Domain.global()).find { it.id == entry.id }
             if (old == null) { credentialStore.addCredentials(Domain.global(), entry) }
-            else { credentialStore.updateCredentials(Domain.global(), old, entry) }
+            // Bootstrap only: preserve later rotations made in Jenkins Credentials.
         }
     }
     folder.save()
