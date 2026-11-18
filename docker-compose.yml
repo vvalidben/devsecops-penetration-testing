@@ -95,6 +95,7 @@ services:
       - quality_workspace:/workspace
       - ./security:/opt/quality:ro
       - registry_trust:/etc/docker/certs.d:ro
+      - registry_trust:/home/rootless/.config/docker/certs.d:ro
     ports: ["127.0.0.1:${TARGET_PORT:-8500}:8500"]
     networks: [build]
     depends_on:

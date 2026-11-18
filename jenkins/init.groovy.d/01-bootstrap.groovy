@@ -66,6 +66,11 @@ def pipeline = new File('/opt/quality/Jenkinsfile').text
         job.addProperty(permissions)
     }
     job.setDescription('Administrator-owned quality pipeline. Branch-provided Jenkinsfiles are not executed.')
+    if (name == 'release') {
+        job.addProperty(new org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty([
+            new hudson.triggers.SCMTrigger('H/2 * * * *')
+        ]))
+    }
     job.save()
     if (name == 'release') {
         def values = new JsonSlurper().parse(new File('/run/secrets/credentials.json'))

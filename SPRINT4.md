@@ -23,6 +23,8 @@ Jenkins controller (0 executors)   | TLS client certificate
                           target (UID 10001, read-only)
 ```
 
+The registry CA is installed in the rootless daemon's own XDG certificate directory, so TLS validation remains enabled.
+
 No host `/var/run/docker.sock` is mounted into any lab service. The controller
 and agent both run as UID 1000. The agent's Docker CLI controls the separate
 DinD daemon over TLS, not Docker Desktop's host daemon. Published application,
@@ -68,7 +70,9 @@ The old target intentionally appears as a stopped Compose orphan; do not use
 When changing the administrator-owned pipeline later, review the local change,
 rebuild the agent if its policy/deployment files changed, then rerun
 `python scripts/sprint4.py configure`. Changing a Jenkinsfile in a remote feature
-branch does not change the trusted job definition.
+branch does not change the trusted job definition. The release job polls main
+approximately every two minutes after its first checkout; the checks job is
+triggered explicitly.
 
 ## Jenkins Secret Text and branch permissions
 
