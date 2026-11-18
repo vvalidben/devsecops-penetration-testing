@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+import unicodedata
 
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
@@ -16,7 +17,7 @@ def create_app():
     def index():
         return jsonify(
             service="devsecops-target",
-            message="Sprint 2 intentionally vulnerable audit target",
+            message="Hardened DevSecOps application",
             endpoints=["/", "/api/status", "/api/users"],
         )
 
@@ -36,8 +37,14 @@ def create_app():
             {"id": 2, "name": "Bob", "role": "reviewer"},
             {"id": 3, "name": "Charlie", "role": "operator"},
         ]
-        # INTENTIONAL CWE-89: interpolate untrusted input instead of binding it.
-        # A per-request, in-memory database keeps the exercise on fictional data.
+        name = request.args.get("name")
+        if len(request.args.getlist("name")) > 1:
+            return jsonify(error="Supply name only once"), 400
+        if name is not None:
+            name = unicodedata.normalize("NFC", name).strip()
+            if not name or len(name) > 100 or any(unicodedata.category(c).startswith("C") for c in name):
+                return jsonify(error="name must contain 1–100 printable characters"), 400
+        # Per-request fixture data keeps the example stateless and deterministic.
         database = sqlite3.connect(":memory:")
         database.row_factory = sqlite3.Row
         try:
@@ -45,16 +52,21 @@ def create_app():
             database.executemany(
                 "INSERT INTO users VALUES (:id, :name, :role)", fixtures
             )
-            name = request.args.get("name")
             query = "SELECT id, name, role FROM users"
             if name is not None:
-                query += f" WHERE name = '{name}'"  # Deliberately vulnerable.
-            rows = [dict(row) for row in database.execute(query).fetchall()]
-        except sqlite3.Error:
-            return jsonify(error="Invalid SQL query"), 400
+                cursor = database.execute(query + " WHERE name = ?", (name,))
+            else:
+                cursor = database.execute(query)
+            rows = [dict(row) for row in cursor.fetchall()]
         finally:
             database.close()
         return jsonify(users=rows, count=len(rows))
+
+    @app.after_request
+    def security_headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.errorhandler(HTTPException)
     def http_error(error):

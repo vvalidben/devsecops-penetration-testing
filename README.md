@@ -1,6 +1,13 @@
-# DevSecOps lab — Sprint 1 baseline and Sprint 2 vulnerable state
+# DevSecOps lab — Sprint 4 quality gates
 
-The current working version contains the intentional Sprint 2 vulnerabilities.
+The current application and infrastructure are hardened for the local quality-gate
+exercise. Follow [SPRINT4.md](SPRINT4.md) for migration, Jenkins credentials and
+branch permissions, the isolated TLS Docker-in-Docker setup, and positive/negative
+pipeline verification. [SPRINT3.md](SPRINT3.md) preserves the before-state audit.
+The older setup below documents Sprint 1/2; its commands are historical and are
+superseded by Sprint 4 for the current checkout.
+
+The earlier Sprint 2 version contains intentional vulnerabilities.
 See [SPRINT2.md](SPRINT2.md) for the two-commit secret-history exercise, Jenkins
 misconfiguration steps, exact startup/push/build commands and verification.
 Sprint 1 is preserved in commit `ae071ab`; its original evidence remains in

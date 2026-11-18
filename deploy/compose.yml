@@ -1,24 +1,20 @@
-# Same project/service identity as the top-level Compose file. No host bind mounts.
-name: devsecops-lab
-
+name: devsecops-target
 services:
   target:
-    image: ${APP_IMAGE:-localhost:${REGISTRY_PORT:-5000}/devsecops/target-app:bootstrap}
+    image: ${APP_IMAGE:?Set the scanned registry digest}
     restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
     ports:
-      - "127.0.0.1:${TARGET_PORT:-8000}:8000"
-    networks:
-      - lab
+      # This is inside DinD. Its outer port binds to host 127.0.0.1 only.
+      - "8500:8000"
     mem_limit: 256m
     cpus: 1.0
+    pids_limit: 100
     logging:
       driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-networks:
-  lab:
-    name: devsecops-lab_lab
-    external: true
-
+      options: {max-size: "10m", max-file: "3"}

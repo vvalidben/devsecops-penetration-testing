@@ -186,7 +186,7 @@ def build(args):
     action, payload = "build", b""
     if ref:
         action = "buildWithParameters"
-        payload = urlencode({"BUILD_REF": ref}).encode()
+        payload = urlencode({getattr(args, "ref_parameter", "BUILD_REF"): ref}).encode()
         post_headers["Content-Type"] = "application/x-www-form-urlencoded"
     _, response_headers = request(
         f"{JOB}/{action}", method="POST", headers=post_headers, data=payload, raw=True

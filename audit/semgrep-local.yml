@@ -1,0 +1,17 @@
+rules:
+  - id: lab-sql-query-interpolation
+    languages: [python]
+    severity: ERROR
+    message: User-controlled text is interpolated into a SQL query; use bound parameters (CWE-89).
+    metadata:
+      cwe: ["CWE-89: SQL Injection"]
+    patterns:
+      - pattern-inside: |
+          def $FUNC(...):
+            ...
+      - pattern: $QUERY += f"...{$VALUE}..."
+  - id: lab-root-container
+    languages: [dockerfile]
+    severity: WARNING
+    message: Explicit root container user; restore a non-root runtime user.
+    pattern: USER root

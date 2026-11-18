@@ -1,0 +1,32 @@
+// Standalone local visibility check for an audit branch. No build or deployment.
+pipeline {
+    agent { label 'docker' }
+    options { skipDefaultCheckout(true); timeout(time: 3, unit: 'MINUTES') }
+    stages {
+        stage('Record checked-out ref') {
+            steps { checkout scm }
+        }
+        stage('Canary scope check') {
+            steps {
+                sh '''
+                    set +x
+                    set -eu
+                    present=false
+                    matches_dummy=false
+                    if [ -n "${PROD_DEPLOY_KEY:-}" ]; then present=true; fi
+                    if [ "${PROD_DEPLOY_KEY:-}" = 'SPRINT2_FAKE_DEPLOY_KEY_NOT_A_PRIVATE_KEY' ]; then
+                      matches_dummy=true
+                    fi
+                    {
+                      printf 'commit=%s\n' "$(git rev-parse HEAD)"
+                      printf 'PROD_DEPLOY_KEY_present=%s\n' "$present"
+                      printf 'PROD_DEPLOY_KEY_matches_dummy=%s\n' "$matches_dummy"
+                      printf 'uid=%s\n' "$(id -u)"
+                    } > audit-visibility.txt
+                    cat audit-visibility.txt
+                '''
+                archiveArtifacts artifacts: 'audit-visibility.txt', fingerprint: true
+            }
+        }
+    }
+}

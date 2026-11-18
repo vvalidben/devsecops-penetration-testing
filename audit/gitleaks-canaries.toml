@@ -1,0 +1,29 @@
+title = "Sprint 2 dummy canaries only; run separately from the default rules"
+
+[[rules]]
+id = "lab-aws-access-key"
+description = "Intentionally exposed dummy AWS access key"
+path = '''(^|/)lab_secrets\.py$'''
+regex = '''AWS_ACCESS_KEY_ID\s*=\s*"([^"]+)"'''
+secretGroup = 1
+
+[[rules]]
+id = "lab-aws-secret-key"
+description = "Intentionally exposed dummy AWS secret key"
+path = '''(^|/)lab_secrets\.py$'''
+regex = '''AWS_SECRET_ACCESS_KEY\s*=\s*"([^"]+)"'''
+secretGroup = 1
+
+[[rules]]
+id = "lab-database-password"
+description = "Intentionally exposed dummy database password"
+path = '''(^|/)lab_secrets\.py$'''
+regex = '''DATABASE_PASSWORD\s*=\s*"([^"]+)"'''
+secretGroup = 1
+
+[[rules]]
+id = "lab-cicd-token"
+description = "Dummy CI token removed from current source but retained in history"
+path = '''(^|/)lab_secrets\.py$'''
+regex = '''CICD_API_TOKEN\s*=\s*"([^"]+)"'''
+secretGroup = 1

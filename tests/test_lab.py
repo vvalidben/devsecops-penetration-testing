@@ -5,6 +5,7 @@ import contextlib
 import io
 from pathlib import Path
 import tempfile
+import secrets
 import unittest
 from unittest.mock import patch
 
@@ -35,7 +36,7 @@ class LabTests(unittest.TestCase):
         self.assertEqual(len(before["GITEA_ADMIN_PASSWORD"]), 48)
 
     def test_push_passes_credentials_only_through_process_environment(self):
-        password = "0123456789abcdef" * 3
+        password = secrets.token_hex(24)
         with patch.object(lab, "config", return_value={"GITEA_ADMIN_PASSWORD": password}):
             with patch.object(lab, "run", side_effect=["main\n", None]) as run:
                 with contextlib.redirect_stdout(io.StringIO()):

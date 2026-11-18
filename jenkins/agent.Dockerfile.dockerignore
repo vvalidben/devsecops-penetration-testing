@@ -1,0 +1,7 @@
+**
+!security/
+!security/**
+!deploy/
+!deploy/compose.yml
+!jenkins/
+!jenkins/agent-entrypoint.sh

@@ -36,16 +36,22 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json["error"], "Not Found")
 
-    def test_sprint2_sql_injection_bypasses_name_filter(self):
-        # Confirms the intentional before-state weakness, not a security gate.
+    def test_sql_injection_is_treated_as_a_literal_name(self):
         normal = self.client.get("/api/users", query_string={"name": "Alice"})
         injected = self.client.get("/api/users", query_string={"name": "' OR 1=1 -- "})
         self.assertEqual(normal.json["count"], 1)
-        self.assertEqual(injected.json["count"], 3)
+        self.assertEqual(injected.status_code, 200)
+        self.assertEqual(injected.json["count"], 0)
 
-    def test_invalid_sql_returns_400_and_next_request_still_works(self):
-        self.assertEqual(self.client.get("/api/users", query_string={"name": "'"}).status_code, 400)
+    def test_quote_in_name_is_safe(self):
+        self.assertEqual(self.client.get("/api/users", query_string={"name": "'"}).json["count"], 0)
         self.assertEqual(self.client.get("/api/users").json["count"], 3)
+
+    def test_invalid_name_inputs_are_rejected(self):
+        for name in ("", "  ", "x" * 101, "a\x00b", "a\nb"):
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get("/api/users", query_string={"name": name}).status_code, 400)
+        self.assertEqual(self.client.get("/api/users?name=Alice&name=Bob").status_code, 400)
 
     def test_mutation_is_rejected_and_preserves_allow_header(self):
         response = self.client.post("/api/users", json={"name": "Mallory"})
