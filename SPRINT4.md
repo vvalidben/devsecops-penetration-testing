@@ -136,8 +136,21 @@ subsequent changes must use PRs. An independent reviewer account is needed to
 approve another author's PR. Do not invent a “required status” context: enable
 one only after configuring CI status reporting to Gitea. This lab currently uses
 Jenkins job results and a protected release job, not a Gitea status integration.
-These repository UI rules are instructions; the migration script does not alter
-Gitea branch protection settings.
+These repository UI rules can also be applied through the Gitea API with the
+helper script instead of the UI:
+
+```powershell
+python scripts/gitea_branch_protection.py apply
+python scripts/gitea_branch_protection.py verify
+```
+
+`apply` creates or updates the `main` rule (block direct push, require one
+approval, dismiss stale approvals, block outdated branches, mark
+Jenkinsfile/security/deploy/Dockerfile/requirements.txt as protected) and is
+idempotent; `verify` exits non-zero until that state holds. Code-owner review of
+the protected files still needs a `.gitea/CODEOWNERS` file and an independent
+approver account, which remain manual because the owner login is lab-specific.
+The migration script itself does not alter Gitea branch protection settings.
 
 Use separate service accounts/tokens with only the permissions needed by the
 integration. CI checks clone this local public repository without an admin

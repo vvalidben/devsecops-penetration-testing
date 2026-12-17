@@ -1,0 +1,140 @@
+name: devsecops-lab
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+services:
+  gitea:
+    image: docker.gitea.com/gitea:28.4.0
+    restart: unless-stopped
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__server__ROOT_URL: http://localhost:${GITEA_PORT:-3300}/
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__repository__DEFAULT_BRANCH: main
+      GITEA__actions__ENABLED: "false"
+      GITEA__packages__ENABLED: "false"
+    ports: ["127.0.0.1:${GITEA_PORT:-3300}:3000"]
+    volumes: [gitea_data:/data]
+    networks: [scm]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/api/healthz]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    mem_limit: 512m
+    logging: *logging
+  registry:
+    image: registry:3.1.2
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      REGISTRY_HTTP_ADDR: 0.0.0.0:5000
+      REGISTRY_HTTP_TLS_CERTIFICATE: /run/registry/tls.crt
+      REGISTRY_HTTP_TLS_KEY: /run/registry/tls.key
+      REGISTRY_AUTH: htpasswd
+      REGISTRY_AUTH_HTPASSWD_REALM: Local registry
+      REGISTRY_AUTH_HTPASSWD_PATH: /run/registry/htpasswd
+    ports: ["127.0.0.1:${REGISTRY_PORT:-5500}:5000"]
+    volumes:
+      - registry_data:/var/lib/registry
+      - ./.secrets/registry:/run/registry:ro
+    networks: [build]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    healthcheck:
+      test: [CMD-SHELL, "wget --no-check-certificate --server-response -O /dev/null https://127.0.0.1:5000/v2/ 2>&1 | grep -q '401 Unauthorized'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    mem_limit: 256m
+    logging: *logging
+  jenkins:
+    build: ./jenkins
+    image: devsecops-lab/jenkins:sprint4
+    user: "1000:1000"
+    restart: unless-stopped
+    environment:
+      JAVA_OPTS: -Xms256m -Xmx1024m -Djenkins.install.runSetupWizard=false
+      JENKINS_PUBLIC_URL: http://localhost:${JENKINS_PORT:-8180}/
+    ports: ["127.0.0.1:${JENKINS_PORT:-8180}:8080"]
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ./.secrets/jenkins-admin-password:/run/secrets/admin_password:ro
+      - ./.secrets/jenkins-developer-password:/run/secrets/developer_password:ro
+      - ./.secrets/jenkins-credentials.json:/run/secrets/credentials.json:ro
+      # Administrator-reviewed pipeline definition; never loaded from a test branch.
+      - ./Jenkinsfile:/opt/quality/Jenkinsfile:ro
+    networks: [scm]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      gitea: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:8080/login]
+      interval: 10s
+      timeout: 5s
+      retries: 45
+      start_period: 30s
+    mem_limit: 1536m
+    logging: *logging
+  docker:
+    image: docker:29.10.0-dind-rootless
+    hostname: docker
+    # Required by the official rootless-DinD image; no host socket is mounted.
+    privileged: true
+    restart: unless-stopped
+    environment:
+      DOCKER_TLS_CERTDIR: /certs
+    volumes:
+      - dind_data:/home/rootless/.local/share/docker
+      - docker_client_certs:/certs/client
+      - quality_workspace:/workspace
+      - ./security:/opt/quality:ro
+      - registry_trust:/etc/docker/certs.d:ro
+      - registry_trust:/home/rootless/.config/docker/certs.d:ro
+    ports: ["127.0.0.1:${TARGET_PORT:-8500}:8500"]
+    networks: [build]
+    depends_on:
+      registry: {condition: service_healthy}
+    mem_limit: 3072m
+    pids_limit: 1024
+    logging: *logging
+  agent:
+    build:
+      context: .
+      dockerfile: jenkins/agent.Dockerfile
+    image: devsecops-lab/agent:sprint4
+    user: "1000:1000"
+    restart: unless-stopped
+    environment:
+      JENKINS_URL: http://jenkins:8080
+      DOCKER_HOST: tcp://docker:2376
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_CERT_PATH: /certs/client
+    volumes:
+      - quality_workspace:/workspace
+      - docker_client_certs:/certs/client:ro
+      - ./.secrets/agent-secret:/run/secrets/agent_secret:ro
+    networks: [scm, build]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      jenkins: {condition: service_healthy}
+      docker: {condition: service_started}
+    mem_limit: 768m
+    logging: *logging
+networks:
+  scm: {}
+  build: {}
+volumes:
+  gitea_data:
+  jenkins_home:
+  registry_data:
+  dind_data:
+  docker_client_certs:
+  quality_workspace:
+  registry_trust:

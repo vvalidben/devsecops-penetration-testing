@@ -1,0 +1,20 @@
+name: devsecops-target
+services:
+  target:
+    image: ${APP_IMAGE:?Set the scanned registry digest}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    ports:
+      # This is inside DinD. Its outer port binds to host 127.0.0.1 only.
+      - "8500:8000"
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

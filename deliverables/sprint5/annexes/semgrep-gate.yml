@@ -1,0 +1,35 @@
+rules:
+  - id: sql-request-taint
+    languages: [python]
+    severity: ERROR
+    message: Untrusted request data reaches the SQL query text (CWE-89). Bind values as parameters.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: request.args.get(...)
+          - pattern: request.form.get(...)
+          - pattern: request.values.get(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $DB.execute($QUERY, ...)
+          - focus-metavariable: $QUERY
+  - id: shell-injection
+    languages: [python]
+    severity: ERROR
+    message: Avoid shell=True for request-driven commands.
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+  - id: dynamic-eval
+    languages: [python]
+    severity: ERROR
+    message: Dynamic eval is prohibited in this application.
+    pattern: eval(...)
+  - id: flask-debug
+    languages: [python]
+    severity: ERROR
+    message: Do not enable the Flask debugger.
+    pattern: $APP.run(..., debug=True, ...)
+  - id: runtime-root
+    languages: [dockerfile]
+    severity: ERROR
+    message: Run the application as a dedicated non-root user.
+    pattern: USER root

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import ssl
 import subprocess
@@ -272,12 +273,42 @@ def verify(args):
     print(json.dumps(report, indent=2))
 
 
+def registry(_args):
+    """List the private registry's repositories and tags using the stored credentials."""
+    values = json.loads((PRIVATE / 'jenkins-credentials.json').read_text())
+    headers = lab.auth(values['registry_user'], values['registry_password'])
+    registry_url = lab.REGISTRY.replace('http://', 'https://', 1)
+    tls = ssl.create_default_context(cafile=str(PRIVATE / 'registry/tls.crt'))
+
+    def get(path):
+        with urlopen(Request(registry_url + path, headers=headers), context=tls, timeout=10) as response:
+            return json.load(response)
+
+    try:
+        with urlopen(lab.TARGET + '/api/status', timeout=5) as response:
+            deployed = json.load(response).get('version')
+    except (OSError, ValueError):
+        deployed = None
+
+    def natural(tag):
+        return [int(part) if part.isdigit() else part for part in re.split(r'(\d+)', tag)]
+
+    repositories = get('/v2/_catalog?n=1000').get('repositories') or []
+    print(f'Registry {registry_url} (user {values["registry_user"]}): {len(repositories)} repositories')
+    for repository in repositories:
+        tags = sorted(get(f'/v2/{repository}/tags/list').get('tags') or [], key=natural)
+        print(f'\n{repository}  ({len(tags)} tags)')
+        for tag in tags:
+            print(f'  {tag}' + ('   <- deployed on ' + lab.TARGET if tag == deployed else ''))
+
+
 def main():
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for name, function in (('init', init), ('migrate', migrate), ('configure', configure)):
+    for name, function in (('init', init), ('migrate', migrate), ('configure', configure),
+                           ('registry', registry)):
         commands.add_parser(name).set_defaults(function=function)
     for name, function in (('build', build), ('verify', verify)):
         command = commands.add_parser(name)

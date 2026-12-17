@@ -1,0 +1,8 @@
+title = "Production rules plus the negative-test canary"
+[extend]
+useDefault = true
+[[rules]]
+id = "devsecops-negative-canary"
+description = "Synthetic canary used to verify deployment blocking"
+regex = '''lab_canary_[A-Za-z0-9]{24,}'''
+path = '''(^|/)sprint4-negative\.txt$'''

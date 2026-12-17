@@ -1,0 +1,739 @@
+\documentclass[12pt,a4paper,oneside]{report}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec}
+  \setmainfont{lmroman10-regular.otf}[BoldFont=lmroman10-bold.otf,ItalicFont=lmroman10-italic.otf,BoldItalicFont=lmroman10-bolditalic.otf]
+  \setsansfont{lmsans10-regular.otf}[BoldFont=lmsans10-bold.otf,ItalicFont=lmsans10-oblique.otf,BoldItalicFont=lmsans10-boldoblique.otf]
+  \setmonofont{lmmono10-regular.otf}[BoldFont=lmmonolt10-bold.otf,ItalicFont=lmmono10-italic.otf,BoldItalicFont=lmmonolt10-boldoblique.otf]
+\fi
+\usepackage[french]{babel}
+\frenchsetup{SmallCapsFigTabCaptions=false}
+\usepackage{microtype}
+\usepackage[a4paper,margin=24mm,headheight=16pt]{geometry}
+\usepackage{graphicx,xcolor,booktabs,tabularx,longtable,array}
+\usepackage{enumitem,listings,fancyhdr,caption,float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{xurl}
+\usepackage[hidelinks,unicode]{hyperref}
+\definecolor{navy}{HTML}{17324D}
+\definecolor{teal}{HTML}{0F766E}
+\definecolor{light}{HTML}{F3F6F9}
+\definecolor{line}{HTML}{CED8E2}
+\hypersetup{pdftitle={DevSecOps Penetration Testing -- Audit avancé d'une infrastructure CI/CD},pdfauthor={Groupe EMSI 5CIR}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textsf{EMSI -- 5CIR -- Ethical Hacking}}
+\fancyhead[R]{\small\textsf{Pentest DevSecOps d'une infrastructure CI/CD}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+\renewcommand{\arraystretch}{1.18}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlist[itemize]{leftmargin=*,itemsep=0.15em,topsep=0.25em}
+\setlist[enumerate]{leftmargin=*,itemsep=0.15em,topsep=0.25em}
+\captionsetup{font=small,labelfont=bf}
+\emergencystretch=2em
+\input{evidence/metrics.tex}
+
+% Champs à personnaliser avant dépôt.
+% Trois membres au maximum (consigne du sujet).
+\newcommand{\Membres}{[Nom et prénom du membre 1]\\{}[Nom et prénom du membre 2]\\{}[Nom et prénom du membre 3]}
+\newcommand{\Encadrant}{[Nom et qualité de l'encadrant]}
+\newcommand{\Campus}{[Ville / campus]}
+\newcommand{\Annee}{2026--2027, à confirmer}
+\newcommand{\AvantCommit}{\texttt{75707ad}}
+\newcommand{\ApresCommit}{\texttt{3a56b44}}
+\newcommand{\code}[1]{\texttt{\small\detokenize{#1}}}
+
+% Les images manquantes sont remplacées par des cadres. Le document compile
+% donc avant l'ajout des captures, puis utilise automatiquement includegraphics.
+\newcommand{\capture}[3]{%
+\begin{figure}[htbp]
+\centering
+\IfFileExists{figures/#1}{%
+  \includegraphics[width=0.96\linewidth,height=0.26\textheight,keepaspectratio]{figures/#1}%
+}{%
+  \fcolorbox{line}{light}{\parbox[c][30mm][c]{0.91\linewidth}{\centering\color{navy}\textsf{Capture à insérer}\\[3mm]\small\texttt{\detokenize{#1}}}}%
+}
+\caption{#2}\label{#3}
+\end{figure}}
+
+\lstset{basicstyle=\ttfamily\scriptsize,breaklines=true,columns=fullflexible,
+ keepspaces=true,showstringspaces=false,frame=single,rulecolor=\color{line},
+ backgroundcolor=\color{light},numbers=left,numberstyle=\tiny\color{gray},
+ numbersep=6pt,xleftmargin=10pt,aboveskip=0.8em,belowskip=0.8em,
+ literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {â}{{\^a}}1
+ {ù}{{\`u}}1 {û}{{\^u}}1 {ç}{{\c c}}1 {î}{{\^i}}1 {ï}{{\"i}}1
+ {ô}{{\^o}}1 {É}{{\'E}}1 {À}{{\`A}}1 {’}{{'}}1}
+\tikzset{box/.style={draw=line,fill=light,rounded corners=2pt,align=center,
+ font=\small,text width=31mm,minimum height=13mm,inner sep=4pt},
+ flow/.style={-{Latex[length=2mm]},thick,draw=teal}}
+
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\centering
+{\Large\bfseries\color{navy} EMSI}\par
+\vspace{4mm}
+{\large Cycle ingénieur -- 5CIR}\par
+{\normalsize\Campus}\par
+\vspace{22mm}
+{\small\textsf{PROJET DE FIN DE MODULE -- ETHICAL HACKING \& PENTESTING -- SUJET 9}}\par
+\vspace{7mm}
+{\LARGE\bfseries\color{navy} DevSecOps Penetration Testing}\par
+\vspace{5mm}
+{\Large Audit avancé d'une infrastructure CI/CD}\par
+\vspace{10mm}
+\rule{0.85\linewidth}{0.5pt}\par
+\vspace{5mm}
+{\large Laboratoire Gitea, Jenkins et Docker : compromission contrôlée du pipeline}\par
+{\normalsize Secrets, permissions, chaîne d'approvisionnement, puis durcissement avec Gitleaks, Semgrep et Trivy}\par
+\vfill
+\begin{minipage}[t]{0.48\linewidth}
+\raggedright\textbf{Réalisé par}\\[3mm]\Membres
+\end{minipage}\hfill
+\begin{minipage}[t]{0.44\linewidth}
+\raggedright\textbf{Encadré par}\\[3mm]\Encadrant\\[7mm]
+\textbf{Année universitaire}\\[2mm]\Annee
+\end{minipage}
+\vfill
+{\small Mesures techniques enregistrées le 18 novembre 2026}\par
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+\pagenumbering{roman}
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+Ce projet réalise un test d'intrusion contrôlé d'une infrastructure DevOps
+déployée en laboratoire : un dépôt Gitea, un serveur Jenkins, un registre
+d'images Docker et une application Flask livrée par un pipeline CI/CD. Un état
+volontairement vulnérable a été construit : secrets factices exposés dans le
+code et l'historique Git, variable de déploiement globale lisible par tous les
+builds, compte opérateur administrateur de fait, socket Docker hôte monté dans
+Jenkins, registre HTTP anonyme, dépendances vulnérables et injection SQL.
+
+L'audit combine la détection de secrets (Gitleaks), l'analyse statique
+(Semgrep), l'analyse des dépendances et des images (Trivy), la revue des comptes
+et des jetons Jenkins, ainsi que la simulation d'un abus de pipeline : une
+référence Git non revue a été construite et a obtenu la variable globale de
+déploiement. Chaque faiblesse est rattachée au \emph{Top~10 CI/CD Security
+Risks} de l'OWASP et décrite sous forme de chaîne d'attaque.
+
+La remédiation intègre ces outils comme contrôles bloquants du pipeline et
+réduit les privilèges. Avec un profil Semgrep commun, deux alertes deviennent
+zéro. Le scan Trivy de l'image passe de \BeforeTotal{} occurrences paquet/CVE
+HIGH ou CRITICAL (\BeforeUnique{} CVE distinctes) à zéro dans ce filtre.
+Un commit contenant un canari est refusé par le pipeline, tandis que le commit
+propre est déployé par digest. Ces résultats caractérisent un instantané et un
+périmètre précis ; le conteneur externe DinD reste privilégié et la protection
+de branche Gitea reste à appliquer.
+
+\textbf{Mots-clés :} DevSecOps, CI/CD Pentesting, Jenkins, Gitea, Software
+Supply Chain, SAST, Secrets Detection, Docker Security, OWASP CICD-SEC.
+
+{\small\setlength{\parskip}{0pt}\tableofcontents}
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+\chapter{Introduction, contexte et problématique}
+\section{Contexte du projet}
+Les plateformes DevOps automatisent le développement, la construction et le
+déploiement des applications. Cette automatisation concentre des droits
+sensibles : accès au dépôt, construction d'images, utilisation d'identifiants
+et modification de l'environnement cible. Une mauvaise sécurisation des
+pipelines CI/CD, des dépôts de code ou des registres de conteneurs peut donc
+entraîner la compromission de l'application et de son environnement de
+déploiement. Le pipeline devient une cible à part entière : un attaquant qui
+le contrôle hérite de ses secrets et de ses droits de livraison.
+
+Ce projet correspond au sujet~9 du module \emph{Ethical Hacking \&
+Pentesting}, « DevSecOps Penetration Testing -- Audit avancé d'une
+infrastructure CI/CD »\cite{cahier}. Le périmètre retenu associe Gitea et
+Jenkins, l'option Jenkins étant explicitement prévue par le sujet, afin de
+rester adapté à un poste de travail local.
+
+\section{Problématique et objectifs}
+La problématique du sujet est la suivante : \emph{comment identifier et
+exploiter les vulnérabilités d'une infrastructure DevOps afin d'évaluer les
+risques liés aux pipelines CI/CD, à la gestion des secrets et à la chaîne
+d'approvisionnement logicielle ?}
+
+Le projet y répond en trois temps. Le test d'intrusion identifie et démontre
+les faiblesses d'un état volontairement vulnérable. La remédiation transforme
+les outils d'audit en contrôles bloquants du pipeline. La comparaison avant/après
+mesure l'effet de ce durcissement avec les mêmes outils et les mêmes règles.
+
+Les objectifs du sujet et leur traitement dans ce rapport sont :
+\begin{itemize}
+\item déployer une infrastructure DevOps complète (chapitre~\ref{chap:archi}) ;
+\item identifier les surfaces d'attaque du pipeline CI/CD et les rattacher à
+l'OWASP \emph{Top~10 CI/CD Security Risks} (section~\ref{sec:owasp}) ;
+\item analyser les permissions et les mécanismes d'authentification des comptes
+et des jetons Jenkins (section~\ref{sec:droits}) ;
+\item détecter les secrets exposés dans le dépôt et son historique (Gitleaks) ;
+\item évaluer la sécurité des dépendances et des images Docker (Trivy) ;
+\item simuler des scénarios contrôlés de compromission du pipeline
+(chapitre~\ref{chap:attaques}) ;
+\item intégrer les contrôles de sécurité au processus CI/CD
+(chapitre~\ref{chap:remediation}) ;
+\item mesurer l'amélioration de la sécurité après durcissement
+(chapitre~\ref{chap:eval}).
+\end{itemize}
+
+Dans ce rapport, le critère d'acceptation d'une livraison est technique :
+absence de secret détecté dans le code courant, absence de résultat SAST
+bloquant et absence de vulnérabilité HIGH/CRITICAL rapportée. Il ne constitue
+pas une certification normative.
+
+\section{Périmètre et règles de conduite}
+Les services publiés écoutent sur \code{127.0.0.1}. Les données de l'application
+sont trois utilisateurs fictifs. Les valeurs AWS, le mot de passe de base et
+le jeton ajoutés au Sprint 2 sont des canaris inertes. Aucune compromission
+d'un service cloud, aucune exfiltration vers un tiers et aucun accès arbitraire
+au poste Windows ne sont revendiqués. Les téléchargements d'outils, de paquets
+et de bases de vulnérabilités nécessitent un accès réseau distinct des cibles
+d'audit locales.
+
+\section{Démarche par sprints}
+\begin{table}[htbp]\centering\small
+\caption{Organisation des travaux et phases du test d'intrusion}
+\begin{tabularx}{\linewidth}{@{}llY@{}}\toprule
+Sprint & Phase & Résultat principal \\\midrule
+1 & Préparation & Laboratoire fonctionnel et pipeline de construction, push et déploiement.\\
+2 & Mise en place de la cible & Faiblesses volontaires : secrets factices, permissions excessives, dépendances vulnérables ; commit \AvantCommit.\\
+3 & Reconnaissance, analyse, exploitation contrôlée & Scans Gitleaks, Semgrep et Trivy, revue des droits, abus d'une référence non revue, preuves archivées.\\
+4 & Remédiation & Durcissement, contrôles bloquants dans le pipeline et validation du commit \ApresCommit.\\
+5 & Rapport & Comparaison avant/après, rapport, soutenance et démonstration vidéo.\\\bottomrule
+\end{tabularx}\end{table}
+
+\chapter{Architecture du laboratoire}
+\label{chap:archi}
+\section{Composants et interfaces}
+Gitea héberge le dépôt local. Jenkins orchestre les opérations de construction
+et de contrôle. Le registre conserve les images. L'application expose trois
+routes JSON : \code{/}, \code{/api/status} et \code{/api/users}. Le statut
+contient la version de l'image et le commit pour relier le service exécuté
+à sa provenance.
+
+\begin{table}[htbp]\centering\small
+\caption{Interfaces publiées sur le poste local}
+\begin{tabularx}{\linewidth}{@{}lYY@{}}\toprule
+Service & Interface & Rôle \\\midrule
+Gitea & \url{http://localhost:3300} & Dépôt et consultation du code.\\
+Jenkins & \url{http://localhost:8180} & Jobs, rapports et résultats.\\
+Registre avant & \url{http://localhost:5500} & Registre initial sans authentification.\\
+Registre après & \url{https://localhost:5500} & Registre TLS authentifié.\\
+Application & \url{http://localhost:8500} & Cible et vérification du commit déployé.\\\bottomrule
+\end{tabularx}\end{table}
+
+\section{Architecture initiale}
+Dans l'état avant, Jenkins exécute les builds sur son contrôleur avec l'UID 0.
+Le montage du socket Docker donne au job accès à l'API du démon hôte. Les
+conteneurs de l'application et des services sont gérés par ce même démon.
+Le registre HTTP et le dépôt public local simplifient la mise en route mais
+ne fournissent pas de séparation de confiance adaptée à une production.
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}
+\node[box] (git) {Gitea\\dépôt local};
+\node[box,right=8mm of git] (jenkins) {Jenkins root\\builds contrôleur};
+\node[box,right=8mm of jenkins] (daemon) {Démon Docker\\hôte Linux / VM};
+\node[box,below=10mm of daemon] (app) {Flask root\\port 8500};
+\node[box,below=10mm of jenkins] (reg) {Registre HTTP\\sans authentification};
+\draw[flow] (git) -- node[above,font=\scriptsize]{checkout} (jenkins);
+\draw[flow] (jenkins) -- node[above,font=\scriptsize]{socket hôte} (daemon);
+\draw[flow] (daemon) -- (app);
+\draw[flow] (daemon) -- (reg);
+\end{tikzpicture}
+\caption{Architecture avant : l'accès au socket étend les droits du pipeline.}
+\label{fig:avant-architecture}
+\end{figure}
+
+Le drapeau \code{Privileged} de Jenkins était faux. Le risque est néanmoins
+élevé car l'accès au socket permet de commander le démon au-delà du conteneur
+Jenkins. Sur Docker Desktop, ce démon s'exécute dans l'environnement Linux de
+Docker ; cette observation n'est pas une preuve de contrôle arbitraire du
+système Windows\cite{docker-security}.
+\capture{01_architecture_compose.png}{Services et interfaces du laboratoire, à partir d'un état enregistré (rendu de la preuve archivée).}{fig:compose}
+
+\section{Persistance et reproductibilité}
+Les dépôts Gitea, les données Jenkins et le registre utilisent des volumes
+nommés. Les secrets d'amorçage, les fichiers d'environnement et les preuves
+sont exclus du suivi Git. Les états avant et après sont distingués par les
+commits \AvantCommit{} et \ApresCommit{}. La conservation des anciens commits
+permet de montrer qu'une suppression de fichier ne supprime pas une valeur
+de l'historique.
+
+Les digests d'images, versions d'outils et métadonnées de la base Trivy sont
+archivés. Les dépendances de l'application sont épinglées. Les mises à jour
+de paquets Alpine et de la base de vulnérabilités restent variables dans le
+temps : une exécution future peut donc produire un nouveau résultat et doit
+être documentée séparément.
+
+\chapter{Reconnaissance et analyse des vulnérabilités}
+\section{Protocole de mesure}
+Le test est mené en boîte blanche : l'auditeur dispose du dépôt et d'un accès
+local aux services. Il combine l'analyse des fichiers versionnés et de leur
+historique, des diagnostics en lecture seule des conteneurs et des builds
+Jenkins contrôlés. Les rapports originaux sont conservés dans les répertoires
+de preuves des Sprints 3 et 4. Les agrégats du présent rapport sont recalculés
+par \code{generate_metrics.py}. Les empreintes SHA-256 des fichiers sources
+sont fournies dans \path{evidence/source-hashes.csv}.
+
+Les figures de type terminal sont des rendus produits par
+\path{figures/render_figures.py} à partir de ces fichiers de preuve archivés :
+le chemin de la preuve source est inscrit au pied de chaque image. Elles ne
+remplacent pas les rapports JSON, qui restent la référence.
+
+La comparaison commune Semgrep utilise la même version 1.185.0, les mêmes
+deux règles et les mêmes deux fichiers. Trivy utilise la version 0.76.2 et
+la base de schéma 2, mise à jour le 18 novembre 2026 à 13:03:23 UTC, dans les
+deux états. Le filtre retenu est HIGH et CRITICAL. L'inventaire des paquets
+change volontairement avec la remédiation.
+
+\section{Détection des secrets avec Gitleaks}
+Gitleaks a été utilisé pour distinguer le contenu courant des ajouts conservés
+dans Git\cite{gitleaks}. Le profil canari identifie trois valeurs dans le code
+courant avant remédiation et quatre dans l'historique. Le quatrième résultat
+correspond au jeton ajouté dans le commit \code{271a576}, puis supprimé dans
+le commit \AvantCommit.
+
+Le profil standard ne signalait pas ces exemples de manière fiable. Il
+signalait une fixture de test, classée comme faux positif. Un profil dédié,
+limité aux canaris de \code{lab_secrets.py}, a donc été exécuté séparément.
+Cette séparation évite de présenter une règle pédagogique comme une couverture
+générale de tous les secrets. Les rapports destinés au jury sont expurgés.
+\capture{02_gitleaks_historique.png}{Canari du jeton supprimé retrouvé dans l'historique, valeur masquée (rendu de la preuve archivée).}{fig:gitleaks}
+
+\section{Analyse statique avec Semgrep}
+Le profil comparatif relève une alerte ERROR pour la construction du texte SQL
+et une alerte WARNING pour \code{USER root}. Ces niveaux sont les sévérités
+des règles Semgrep, et non des scores CVSS\cite{semgrep}. Le chemin de données
+relie le paramètre HTTP \code{name} au texte transmis à SQLite.
+
+Le test contrôlé sur les trois données fictives confirme le défaut : le nom
+Alice sélectionne un utilisateur, tandis qu'une chaîne modifiant la condition
+renvoie les trois utilisateurs. Aucune donnée externe ni persistante n'est
+nécessaire à cette validation. Le code avant est consultable à partir du
+commit de référence, sans redémarrer l'ancien déploiement.
+\capture{03_semgrep_avant.png}{Deux alertes du profil comparatif et localisation de l'interpolation SQL (rendu de la preuve archivée).}{fig:semgrep}
+
+\section{Analyse des composants avec Trivy}
+Le manifeste contient trois occurrences de niveau élevé : CVE-2020-14343
+pour PyYAML 5.3.1 et CVE-2024-1135 ainsi que CVE-2024-6827 pour Gunicorn
+20.1.0. La première est classée CRITICAL dans le rapport, les deux autres HIGH.
+La présence de PyYAML vulnérable constitue un constat d'inventaire ; aucune
+route de parsing YAML non fiable n'a été démontrée\cite{pyyaml,gunicorn}.
+
+L'image initiale produit \BeforeCritical{} occurrences CRITICAL et
+\BeforeHigh{} HIGH. Leur somme, \BeforeTotal{}, correspond à \BeforeUnique{}
+CVE distinctes. Une CVE peut concerner plusieurs paquets ou versions ; il faut
+donc conserver l'unité paquet/CVE pour les comptes par sévérité. Debian 11.5
+est signalée en fin de support, ce qui peut également limiter la couverture
+des avis disponibles\cite{trivy}.
+\capture{04_trivy_avant.png}{Résultats Trivy avant remédiation, avec le filtre HIGH/CRITICAL et l'identifiant d'image (rendu de la preuve archivée).}{fig:trivy-avant}
+
+\section{Revue des droits, des comptes et des frontières de conteneurs}
+\label{sec:droits}
+Les diagnostics initiaux montrent l'UID 0, le socket monté et une réponse
+\code{OK} à une requête de lecture vers l'API Docker. Ils établissent une
+capacité d'accès à l'API. Ils ne démontrent pas une sortie de conteneur
+effectivement exploitée.
+\capture{12_socket_avant.png}{Jenkins avant durcissement : UID 0, socket Docker hôte monté et API joignable (rendu de la preuve archivée).}{fig:socket}
+
+La revue des comptes Jenkins identifie une stratégie d'autorisation « les
+utilisateurs connectés peuvent tout faire ». Le compte \code{labbuilder}, censé
+se limiter aux builds, accède donc à l'administration. Un jeton d'API Jenkins
+hérite des permissions de son propriétaire : un jeton émis pour ce compte serait
+un jeton administrateur. Le jeton \code{CICD_API_TOKEN} retrouvé dans
+l'historique Git est un canari inerte, distinct des jetons Jenkins. Enfin, une
+variable globale \code{PROD_DEPLOY_KEY} est exposée à tous les builds sans
+masquage.
+
+\begin{table}[htbp]\centering\small
+\caption{Priorisation qualitative des risques}
+\begin{tabularx}{\linewidth}{@{}lYYY@{}}\toprule
+Réf. & Constat & Impact potentiel & Priorité \\\midrule
+R1 & Secrets dans le code et variable globale & Usage non autorisé si les valeurs étaient réelles & P1 \\
+R2 & Interpolation SQL & Contournement du filtre de requête & P1 \\
+R3 & Composants obsolètes & Exploitation selon les conditions de chaque avis & P1 \\
+R4 & Socket Docker et compte trop puissant & Contrôle du démon et des déploiements & P1 \\
+R5 & Références non revues avec secrets & Exécution de code dans un contexte de release & P1 \\
+R6 & Registre HTTP anonyme & Lecture ou modification non autorisée selon les droits effectifs & P2 \\\bottomrule
+\end{tabularx}\end{table}
+La priorité est une appréciation pédagogique de traitement, distincte d'un
+score CVSS calculé. La lecture anonyme du registre est observée ; une écriture
+anonyme malveillante n'a pas été effectuée pour établir le constat.
+
+\section{Correspondance avec l'OWASP Top 10 CI/CD Security Risks}
+\label{sec:owasp}
+Pour inscrire l'audit dans un référentiel reconnu, chaque faiblesse plantée au
+Sprint~2 est rattachée à un risque du \emph{Top~10 CI/CD Security Risks} de
+l'OWASP\cite{owaspcicd}. Cette grille constitue la cartographie des surfaces
+d'attaque du pipeline ; le chapitre~\ref{chap:attaques} décrit comment un
+attaquant enchaînerait ces faiblesses. La dernière colonne indique l'état après
+la remédiation du Sprint~4.
+
+\begin{table}[htbp]\centering\small
+\caption{Faiblesses du laboratoire et risques OWASP CI/CD}
+\label{tab:cicdsec}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{3.1cm}YY@{}}\toprule
+Réf. OWASP & Risque & Faiblesse plantée (état avant) & État après remédiation \\\midrule
+CICD-SEC-1 & Contrôle de flux insuffisant & Pousser directement sur \code{main}, job acceptant une référence non revue & Définition de pipeline administrée, release limitée à \code{main}, protection de branche Gitea scriptée \\
+CICD-SEC-2 & Gestion des identités et des accès & Compte \code{labbuilder} administrateur de fait & Matrice de permissions, compte supprimé \\
+CICD-SEC-3 & Abus de la chaîne de dépendances & PyYAML 5.3.1 et Gunicorn 20.1.0 vulnérables & Dépendances actualisées, gate Trivy sur le manifeste \\
+CICD-SEC-4 & Exécution de pipeline empoisonnée (PPE) & Le Jenkinsfile d'une référence non revue s'exécute avec les secrets globaux & Jenkinsfile de la branche ignoré, définition détenue par l'administrateur \\
+CICD-SEC-5 & Contrôles d'accès du pipeline insuffisants & Builds sur le contrôleur avec ses privilèges et ses secrets & 0 exécuteur sur le contrôleur, agent dédié, credentials liés à la seule étape de release \\
+CICD-SEC-6 & Hygiène des secrets insuffisante & Secrets codés en dur, variable globale \code{PROD_DEPLOY_KEY} en clair & Retirés du code, Secret Text masqué limité au dossier release, historique conservé comme preuve \\
+CICD-SEC-7 & Configuration système non sécurisée & Socket Docker hôte monté, conteneur root, registre HTTP, image de base ancienne & Aucun socket hôte, DinD rootless en TLS, UID 10001 en lecture seule, image Alpine multi-stage \\
+CICD-SEC-8 & Usage non gouverné de services tiers & Images d'outils tirées sans ancrage & Images de scanners épinglées par digest \\
+CICD-SEC-9 & Validation d'intégrité des artefacts insuffisante & Registre anonyme, déploiement d'un tag non signé & Registre TLS authentifié, déploiement par digest ; signature/attestation restant à ajouter \\
+CICD-SEC-10 & Journalisation et visibilité insuffisantes & Secret imprimé dans la console d'un build & Valeurs masquées, rapports JSON archivés et expurgés \\\bottomrule
+\end{tabularx}\end{table}
+
+Deux nuances subsistent. Pour CICD-SEC-9, le déploiement par digest garantit
+l'identité de l'image mais pas encore sa signature cryptographique : une
+attestation de provenance reste un travail identifié. Pour CICD-SEC-1, la
+restriction côté Jenkins est appliquée et vérifiée, tandis que la protection de
+branche Gitea est désormais fournie comme script
+(\path{scripts/gitea_branch_protection.py}) à exécuter contre le dépôt du
+laboratoire, la revue par propriétaire de code exigeant en plus un fichier
+\code{CODEOWNERS} et un approbateur indépendant.
+
+\chapter{Exploitation contrôlée : scénarios d'abus du pipeline}
+\label{chap:attaques}
+Ce chapitre décrit, du point de vue d'un attaquant, comment les faiblesses du
+Sprint~2 s'enchaînent contre le pipeline. Chaque scénario précise un point
+d'entrée, la technique, l'impact potentiel, ce qui a été effectivement observé
+dans le laboratoire, le risque OWASP associé (table~\ref{tab:cicdsec}) et le
+contrôle du Sprint~4 qui l'interrompt.
+
+\textbf{Règles d'engagement.} Les tests sont limités au laboratoire local et
+aux valeurs factices plantées pour l'exercice. Le scénario de pipeline
+empoisonné a été exécuté jusqu'à la lecture du secret par une référence non
+revue. Les étapes plus destructrices -- montage du système de fichiers hôte
+depuis le socket Docker et dépôt d'une image piégée au registre -- sont
+décrites comme méthode et impact attendu, sans avoir été exécutées : leurs
+préconditions ont été vérifiées en lecture seule (réponse \code{OK} de l'API
+Docker, lecture anonyme du registre).
+
+\section{Exécution de pipeline empoisonnée (CICD-SEC-4)}
+Le job \code{sprint2-unverified} accepte un paramètre \code{BUILD_REF} et
+récupère aussi les références de \emph{pull request}. Une branche
+\code{lab/unreviewed}, publiée sans revue ni approbation, a été construite par
+ce job. Le build s'exécute sur le contrôleur Jenkins et le journal affiche la
+variable globale \code{PROD_DEPLOY_KEY} : n'importe quel contributeur capable de
+pousser une référence obtient donc le secret de déploiement et l'exécution de
+code dans le contexte du pipeline.
+\capture{11_abus_pipeline.png}{Build d'une référence non revue : le secret global de déploiement apparaît dans le journal (rendu de la preuve archivée).}{fig:ppe}
+
+\begin{table}[htbp]\centering\small
+\caption{Scénario 1 -- pipeline empoisonné}
+\begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
+Étape & Description \\\midrule
+Point d'entrée & Un contributeur peut publier une branche ou une référence de \emph{pull request} sur le dépôt local. \\
+Technique & Le job construit la référence demandée et exécute le \code{Jenkinsfile} porté par cette référence, sans revue ni approbation. \\
+Impact potentiel & Du code arbitraire s'exécute sur le contrôleur, avec la variable globale et l'accès au démon Docker ; les secrets du pipeline peuvent être lus. \\
+Observé ici & Build vert de \code{lab/unreviewed} ; la valeur factice \code{PROD_DEPLOY_KEY} est imprimée dans la console. \\
+Contrôle appliqué & Définition de pipeline détenue par l'administrateur, Jenkinsfile de la branche ignoré, job de release restreint à \code{main}, agent dédié sans secret de release. \\\bottomrule
+\end{tabularx}\end{table}
+
+\section{Sortie de conteneur via le socket Docker (CICD-SEC-7)}
+\begin{table}[htbp]\centering\small
+\caption{Scénario 2 -- socket Docker hôte}
+\begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
+Étape & Description \\\midrule
+Point d'entrée & Une étape de build dispose du socket Docker hôte monté dans Jenkins, qui s'exécute en root. \\
+Technique & Depuis ce socket, un job peut demander au démon de démarrer un conteneur montant le système de fichiers hôte, franchissant la frontière du conteneur. \\
+Impact potentiel & Lecture ou modification de fichiers hors du conteneur Jenkins, contrôle du démon et de tous les déploiements. \\
+Observé ici & Une requête en lecture seule vers l'API Docker répond \code{OK} (figure~\ref{fig:socket}). Aucun montage d'hôte ni conteneur d'évasion n'a été créé. \\
+Contrôle appliqué & Aucun socket hôte monté ; un démon DinD rootless est contacté par TLS depuis un agent non privilégié ; l'application s'exécute en UID 10001, racine en lecture seule, capacités supprimées. \\\bottomrule
+\end{tabularx}\end{table}
+
+\section{Empoisonnement d'artefact au registre (CICD-SEC-9)}
+\begin{table}[htbp]\centering\small
+\caption{Scénario 3 -- registre d'images anonyme}
+\begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
+Étape & Description \\\midrule
+Point d'entrée & Le registre initial répond en HTTP sans authentification. \\
+Technique & Un attaquant pousse une image modifiée sous un tag attendu ; le déploiement tire ce tag sans vérifier de signature. \\
+Impact potentiel & Une image piégée atteint la cible de déploiement via la chaîne d'approvisionnement. \\
+Observé ici & La lecture anonyme de l'API du registre est confirmée (réponse 200). Aucune image piégée n'a été poussée ni déployée. \\
+Contrôle appliqué & Registre TLS authentifié (accès anonyme en 401), déploiement par digest d'image plutôt que par tag mobile ; une attestation de provenance signée reste un travail identifié. \\\bottomrule
+\end{tabularx}\end{table}
+
+\section{Chaîne d'attaque complète}
+Enchaînés, ces constats forment une chaîne réaliste : (1) un contributeur
+pousse une branche non revue ; (2) le pipeline l'exécute et lui livre le secret
+global ; (3) le même build commande le démon Docker de l'hôte ; (4) l'image
+servie par le registre anonyme peut être remplacée, et la dépendance
+vulnérable ainsi que l'injection SQL restent exploitables dans l'application
+déployée. Le secret historique \code{CICD_API_TOKEN} montre en parallèle qu'une
+simple lecture du dépôt suffit à récupérer des identifiants « supprimés ».
+Le chapitre suivant coupe chaque maillon de cette chaîne.
+
+\chapter{Remédiation et intégration des contrôles de sécurité dans le pipeline}
+\label{chap:remediation}
+\section{Correction applicative et dépendances}
+L'application normalise les noms, borne leur longueur à 100 caractères,
+rejette les caractères de contrôle et les paramètres répétés. Les valeurs
+sont liées aux paramètres SQL. Les apostrophes sont autorisées comme caractères
+de données et ne modifient plus la structure de la requête.
+
+\begin{lstlisting}[language=Python,caption={Principe de la requête paramétrée}]
+cursor = database.execute(
+    "SELECT id, name, role FROM users WHERE name = ?",
+    (name,),
+)
+\end{lstlisting}
+
+Les dépendances sont épinglées aux versions stables vérifiées à la date de
+l'étude. Flask 3.1.3 et Gunicorn 27.0.1 sont utilisés. PyYAML est retiré car
+il n'est pas nécessaire à l'application. La construction multi-stage copie
+uniquement l'environnement d'exécution et le code utile dans l'image finale.
+Les installateurs pip et leurs bibliothèques embarquées sont également retirés
+du runtime après installation, afin de réduire la surface livrée.
+
+\section{Secrets et autorisations Jenkins}
+Le canari global est supprimé. Le dossier \code{release} contient une entrée
+Secret Text \code{prod-deploy-key} et un identifiant de registre. Le binding
+\code{withCredentials} n'existe que dans l'étape de release. Le traçage du shell
+est désactivé et les valeurs ne sont pas interpolées par Groovy ni affichées
+dans les journaux\cite{jenkins-creds}.
+
+Jenkins ne dispose pas d'une case équivalente aux variables protégées de GitLab.
+La protection est construite par les dossiers, les droits et la provenance du
+pipeline. Le développeur peut lancer le job de vérification mais ne peut ni
+le configurer, ni lancer la release, ni y résoudre le secret. Le masquage des
+logs ne suffirait pas face à un pipeline malveillant disposant déjà du secret.
+
+La valeur Secret Text est un exemple de portée et de masquage dans ce
+laboratoire. L'authentification effective du déploiement utilise les certificats
+TLS du démon DinD et les identifiants du registre, et non une connexion SSH
+fondée sur cette valeur. Le hook d'amorçage crée les credentials manquants et
+préserve les rotations ultérieures effectuées dans Jenkins.
+\capture{05_jenkins_credentials.png}{Credentials du dossier release et permissions, sans afficher les valeurs (rendu de la preuve archivée).}{fig:credentials}
+
+\section{Construction isolée du démon hôte}
+Le contrôleur est configuré sans exécuteur. L'agent dédié fonctionne sous
+l'UID 1000 et communique par TLS avec un démon Docker rootless séparé. Aucun
+socket Docker hôte n'est monté dans Jenkins ou son agent. Les politiques et
+la définition du pipeline sont détenues par l'administrateur ; le Jenkinsfile
+d'une branche contrôlée n'est pas exécuté\cite{jenkins-isolation}.
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}
+\node[box] (git) {Gitea\\source sélectionnée};
+\node[box,right=7mm of git] (ctl) {Contrôleur Jenkins\\0 exécuteur};
+\node[box,right=7mm of ctl] (agent) {Agent dédié\\UID 1000};
+\node[box,below=12mm of agent] (dind) {Docker rootless\\DinD externe privilégié};
+\node[box,left=7mm of dind] (reg) {Registre TLS\\authentifié};
+\node[box,left=7mm of reg] (target) {Cible UID 10001\\lecture seule};
+\draw[flow] (git.north) -- ++(0,8mm) -| node[above,pos=0.25,font=\scriptsize]{checkout depuis l'agent} (agent.north);
+\draw[flow] (ctl) -- node[above,font=\scriptsize]{orchestration} (agent);
+\draw[flow] (agent) -- node[right,font=\scriptsize]{API TLS} (dind);
+\draw[flow] (dind) -- node[above,font=\scriptsize]{push} (reg);
+\draw[flow] (dind.south) -- ++(0,-8mm) -| node[below,pos=0.5,font=\scriptsize]{scans puis déploiement par digest} (target.south);
+\end{tikzpicture}
+\caption{Architecture cible : séparation du contrôleur, de l'agent et du démon de construction. La cible s'exécute dans DinD.}
+\label{fig:apres-architecture}
+\end{figure}
+
+Le conteneur externe DinD conserve le mode privilégié requis par l'image
+officielle rootless pour certaines restrictions de montage et de filtrage.
+Cette limite empêche de conclure à une isolation de production entre tenants.
+Des travailleurs dédiés ou éphémères isolés par machine virtuelle constituent
+une perspective de durcissement\cite{docker-rootless}.
+\capture{06_isolation_apres.png}{UID 10001, capacités effectives nulles et NoNewPrivs activé dans l'application (rendu de la preuve archivée).}{fig:isolation}
+
+\section{Gates bloquants et décision de déploiement}
+Après le checkout, le pipeline suit les étapes suivantes :
+\begin{enumerate}
+\item Gitleaks analyse une archive propre des fichiers suivis du commit courant,
+avec masquage et code de sortie 1 en cas de résultat.
+\item Semgrep utilise le profil Python public et des règles locales, avec
+\code{--error --strict --severity ERROR}. Le profil explicite permet de
+désactiver les métriques, contrairement au mode auto testé initialement.
+\item Trivy analyse le manifeste, puis l'image construite avec
+\code{--exit-code 1 --severity HIGH,CRITICAL}. Le registre reçoit uniquement
+l'image ayant passé ces contrôles.
+\item La release est réservée au job autorisé et à la branche main. L'image
+est déployée par digest et la santé du service est attendue.
+\end{enumerate}
+
+Une erreur de scanner ou de configuration arrête également le pipeline.
+Aucun \code{|| true} ni mécanisme de simple avertissement n'annule les gates.
+Les rapports sont archivés même en cas d'échec. L'analyse d'historique reste
+une activité d'audit séparée : le gate courant ne prétend pas effacer les
+canaris conservés dans les anciens commits.
+
+\section{Contrôles du registre et protections restantes}
+Le registre utilise TLS et une authentification htpasswd. Le certificat est
+validé par le démon rootless dans son répertoire de confiance dédié. L'accès
+anonyme passe de HTTP 200 à HTTPS 401 ; l'accès autorisé est vérifié. Ce registre
+est dédié au projet, car htpasswd ne fournit pas d'ACL par dépôt.
+\capture{10_registre_tls.png}{Refus anonyme 401 et validation TLS du registre local (rendu de la preuve archivée).}{fig:registre}
+
+Les règles de pull request et la remontée automatique des statuts Gitea sont
+documentées mais restent des étapes manuelles. Elles ne doivent pas être
+présentées comme appliquées. Les fichiers d'amorçage privés, certificats et
+volumes Jenkins demeurent des actifs sensibles, exclus des livrables.
+
+\chapter{Évaluation comparative et conclusion}
+\label{chap:eval}
+\section{Résultats quantitatifs}
+Le tableau~\ref{tab:comparaison} présente les mesures principales. Le tableau
+Markdown fourni avec le rapport détaille les indicateurs et leur provenance.
+
+\small\renewcommand{\arraystretch}{1.06}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.23\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}>{\raggedright\arraybackslash}p{0.35\textwidth}@{}}
+\caption{Comparaison mesurée entre les états avant et après}\label{tab:comparaison}\\
+\toprule Indicateur & Avant : Sprint 2 & Après : Sprint 4 \\\midrule
+\endfirsthead
+\toprule Indicateur & Avant : Sprint 2 & Après : Sprint 4 \\\midrule
+\endhead
+Canaris du code courant & \BeforeCanary{} valeurs factices & \AfterCanary{}, même profil canari \\
+Historique Git & \HistoryCanary{} canaris, jeton supprimé inclus & Historique conservé, non effacé \\
+Secret de déploiement & Variable globale et logs en clair & Credential de dossier, binding release \\
+Semgrep commun & \BeforeSAST{} alertes : 1 ERROR, 1 WARNING & \AfterSAST{} alerte, mêmes deux règles \\
+Trivy dépendances & 1 CRITICAL et 2 HIGH & 0 dans HIGH/CRITICAL \\
+Trivy image & \BeforeCritical{} CRITICAL et \BeforeHigh{} HIGH & 0 dans HIGH/CRITICAL \\
+CVE distinctes de l'image & \BeforeUnique{} dans le filtre & 0 dans le filtre \\
+Processus applicatif & UID 0, racine inscriptible & UID 10001, lecture seule, capacités supprimées \\
+Contrôleur / agent & Root, socket Docker hôte & UID 1000, contrôleur sans exécuteur, aucun socket hôte \\
+Limite d'isolation & Socket accessible malgré Privileged=false & DinD rootless, conteneur externe privilégié \\
+Registre & HTTP anonyme, 200 & TLS authentifié, anonyme 401 \\
+Déploiement & Sans contrôle de sécurité bloquant & Gates séquentiels, digest et santé vérifiés \\
+Cas négatif & Non bloqué par un gate absent & Build checks no \NegativeBuild{} : FAILURE attendu \\
+Cas positif & Vert malgré les faiblesses & Release no \PositiveBuild{} : SUCCESS contrôlé \\
+\bottomrule
+\end{longtable}
+\normalsize\renewcommand{\arraystretch}{1.18}
+
+Les comptes d'image représentent des occurrences paquet/CVE. Ils ne doivent
+pas être assimilés à autant de failles uniques : les \BeforeTotal{}
+occurrences avant correspondent à \BeforeUnique{} identifiants CVE distincts.
+Les CSV joints permettent de reproduire ces agrégations.
+
+\section{Validation négative et positive}
+Le test négatif utilise le commit \code{6b24805} sur la branche
+\code{quality/negative}. Un canari synthétique y est ajouté. Le job
+\code{checks/sprint4-checks}, build no \NegativeBuild{}, échoue au premier
+gate avec une détection. Les étapes suivantes sont ignorées et aucun
+déploiement n'est effectué par cette exécution.
+\capture{07_build_negatif.png}{Build checks no 1 : canari détecté et étapes suivantes ignorées (rendu de la preuve archivée).}{fig:negatif}
+
+Le test positif utilise le commit \ApresCommit{}. Le job
+\code{release/sprint4-main}, build no \PositiveBuild{}, passe les contrôles,
+pousse l'image et attend une cible saine. Le vérificateur relie le digest de
+l'index OCI au manifeste de plateforme, puis à la configuration scannée.
+Les couches du système de fichiers concordent également. Le test SQL retourne
+zéro utilisateur pour la charge de contrôle et le registre refuse l'anonyme.
+\capture{08_build_positif.png}{Build release no 5 : réussite des gates et déploiement contrôlé (rendu de la preuve archivée).}{fig:positif}
+\capture{09_trivy_apres.png}{Rapport final sans résultat HIGH/CRITICAL pour l'image contrôlée (rendu de la preuve archivée).}{fig:trivy-apres}
+
+Les \UnitTests{} tests unitaires locaux couvrent notamment le contrat des
+routes, les paramètres invalides et le traitement littéral de la chaîne de
+test. Ils complètent le pipeline ; une étape de tests unitaires dédiée n'est
+pas encore intégrée dans le Jenkinsfile actuel.
+
+\section{Validité et limites de l'évaluation}
+La comparaison est descriptive. Un cas négatif de secret et un cas positif
+ne démontrent pas une couverture exhaustive des branches de décision de tous
+les outils. La distribution, l'inventaire et les outils embarqués changent
+entre les images. La baisse des comptes traduit donc à la fois des mises à
+jour et une réduction de la surface livrée.
+
+Le zéro final ne concerne que le filtre HIGH/CRITICAL de l'instantané
+considéré. Il ne couvre pas les sévérités exclues, les vulnérabilités inconnues
+ni toutes les configurations des services. De même, deux règles Semgrep communes
+ne constituent pas une preuve de sûreté de tout le code. La présence de gates
+réduit des risques identifiés sans rendre une revue humaine inutile.
+
+Les limites résiduelles comprennent le DinD externe privilégié, les interfaces
+Jenkins et Gitea HTTP limitées au poste local, les règles PR Gitea à appliquer,
+l'absence de remontée de statut configurée et le maintien de travailleurs
+persistants. Les priorités suivantes sont des travailleurs éphémères séparés,
+une PKI gérée, des revues obligatoires, des tests unitaires en CI et une politique
+de maintenance des outils et des bases de vulnérabilités.
+
+\section{Conclusion générale}
+La problématique demandait d'identifier et d'exploiter les vulnérabilités d'une
+infrastructure DevOps pour évaluer les risques liés aux pipelines, aux secrets
+et à la chaîne d'approvisionnement. Le test d'intrusion du laboratoire montre
+que ces risques se cumulent : une référence non revue obtient le secret de
+déploiement, le pipeline commande le démon Docker de l'hôte, le registre est
+anonyme, l'historique Git conserve des identifiants supprimés et l'image livrée
+embarque des milliers d'occurrences de vulnérabilités connues.
+
+La remédiation coupe chacun de ces maillons. Le pipeline détenu par
+l'administrateur n'exécute plus le code de branche, les secrets sont limités à
+l'étape de release, les builds n'ont plus accès au démon hôte et les outils
+d'audit deviennent des contrôles bloquants. Le cas négatif est refusé alors que
+le cas positif est livré avec une identité d'image vérifiée. L'apport principal
+du projet réside dans cette chaîne de preuves reproductibles, de l'attaque à la
+correction, dont les limites restent explicitement documentées.
+
+\appendix
+\chapter{Application et image finales}
+Les fichiers joints sont des copies du commit \ApresCommit{} et ne
+contiennent aucun fichier d'environnement ou credential d'amorçage.
+Le code complet de l'application est fourni dans \path{annexes/app.py}.
+La liste complète des dépendances est jointe dans \path{annexes/requirements.txt}.
+La requête paramétrée est présentée au chapitre 4. Le Dockerfile final est
+reproduit ci-dessous.
+\lstinputlisting[caption={Dockerfile multi-stage et utilisateur non-root}]{annexes/Dockerfile}
+
+\chapter{Pipeline de qualité}
+Le code intégral conserve les codes de sortie bloquants, les images d'outils
+épinglées et la condition de release. Les adresses internes visibles ne sont
+pas des identifiants secrets.
+\lstinputlisting[caption={Jenkinsfile administré et gates bloquants}]{annexes/Jenkinsfile}
+
+\chapter{Index des preuves et reproduction}
+\label{chap:index}
+\begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
+Fichier joint & Contenu \\\midrule
+\path{evidence/metrics.json} & Mesures, périmètres et limites.\\
+\path{evidence/source-hashes.csv} & Empreintes des rapports JSON originaux.\\
+\path{evidence/trivy-image-before.csv} & 4 000 occurrences avant remédiation.\\
+\path{evidence/trivy-image-after.csv} & En-tête sans occurrence dans le filtre final.\\
+\path{evidence/semgrep-before.json} & Deux alertes du profil comparatif.\\
+\path{evidence/semgrep-after-common.json} & Zéro résultat, profil commun.\\
+\path{evidence/positive-verification.json} & Identité de l'image et paramètres de runtime.\\
+\path{evidence/negative-verification.json} & Refus spécifique du canari.\\
+\path{evidence/sprint4-permissions.json} & Séparation des permissions et des credentials.\\
+\path{evidence/runtime-after.txt} & UID, capacités et NoNewPrivs.\\
+\path{figures/render_figures.py} & Rendu des figures à partir des preuves archivées.\\\bottomrule
+\end{tabularx}
+
+Les journaux conservés concernent des exécutions enregistrées. Une nouvelle
+exécution doit porter sa propre date et ses versions de bases. Les captures
+doivent montrer le job, le numéro de build, le commit et le résultat, sans
+afficher de valeur sensible. Les figures du rapport sont régénérées depuis la
+racine du dépôt par \code{python deliverables/sprint5/figures/render_figures.py}.
+
+\begin{thebibliography}{99}
+\addcontentsline{toc}{chapter}{Bibliographie}
+\bibitem{cahier} EMSI -- École Marocaine des Sciences de l'Ingénieur. \emph{Sujets de projets de fin de module : Ethical Hacking \& Pentesting, 5CIR}. Sujet~9 : « DevSecOps Penetration Testing -- Audit avancé d'une infrastructure CI/CD ».
+\bibitem{owaspcicd} OWASP. \emph{Top 10 CI/CD Security Risks (CICD-SEC-1 à 10)}. \url{https://owasp.org/www-project-top-10-ci-cd-security-risks/}.
+\bibitem{gitleaks} Gitleaks. \emph{Documentation et modes d'analyse}. \url{https://github.com/gitleaks/gitleaks}.
+\bibitem{semgrep} Semgrep. \emph{CLI reference}. \url{https://semgrep.dev/docs/cli-reference}.
+\bibitem{trivy} Aqua Security. \emph{Trivy, container image scanning}. \url{https://trivy.dev/docs/latest/target/container_image/}.
+\bibitem{jenkins-creds} Jenkins. \emph{Credentials Binding Plugin}. \url{https://www.jenkins.io/doc/pipeline/steps/credentials-binding/}.
+\bibitem{jenkins-isolation} Jenkins. \emph{Controller isolation}. \url{https://www.jenkins.io/doc/book/security/controller-isolation/}.
+\bibitem{docker-security} Docker. \emph{Docker Engine security}. \url{https://docs.docker.com/engine/security/}.
+\bibitem{docker-rootless} Docker. \emph{Rootless Docker, tips and DinD requirements}. \url{https://docs.docker.com/engine/security/rootless/tips/}.
+\bibitem{pyyaml} Ubuntu Security. \emph{CVE-2020-14343}. \url{https://ubuntu.com/security/CVE-2020-14343}.
+\bibitem{gunicorn} GitHub Advisory Database. \emph{Gunicorn request smuggling, CVE-2024-1135}. \url{https://github.com/advisories/GHSA-w3h3-4rj7-4ph4}.
+\bibitem{preuves} Rapports locaux du projet. \emph{Sprints 3 et 4, 18 novembre 2026}. Provenance et empreintes : \path{evidence/source-hashes.csv}.
+\end{thebibliography}
+\end{document}
