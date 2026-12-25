@@ -14,6 +14,10 @@ before anything is built.
 **Stack:** Jenkins · Gitea · Docker / rootless Docker-in-Docker · Python (Flask) ·
 Gitleaks · Semgrep · Trivy
 
+![Pipeline security page: before hardening, an unreviewed branch is deployed unchecked and the deploy key is printed in the log; after hardening, a commit with a fake secret is blocked and a clean commit passes every check](docs/screenshots/pipeline-security.png)
+
+*The lab's own web app, showing the pipeline runs recorded on 18 November 2026.*
+
 [2-minute demo video (French narration)](deliverables/sprint5/video/demo_120s.mp4) ·
 [Full report (PDF, French)](deliverables/sprint5/main.pdf)
 
