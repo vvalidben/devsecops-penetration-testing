@@ -6,6 +6,7 @@ const icons = {
   tasks: '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 4V2h6v2M8 10l1 1 2-2m2 1h4M8 16l1 1 2-2m2 1h4"/>',
   team: '<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m5 10v-3a6 6 0 0 0-3-5"/>',
   activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.500 7.800 8 9.500 4.500-1.700 8-4.500 8-9.500V6l-8-3Z"/><path d="m8.500 12 2.500 2.500 4.500-5"/>',
   settings: '<path d="m9 3-1 3-3 1-2 3 2 2v3l3 2 1 4h6l1-4 3-2v-3l2-2-2-3-3-1-1-3H9Z"/><circle cx="12" cy="12" r="3"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -36,7 +37,7 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.projects}</svg>`;
 const color = value => ["violet", "blue", "teal", "amber", "rose"].includes(value) ? value : "violet";
 const statuses = {todo:"To do", in_progress:"In progress", review:"In review", done:"Done"};
-const state = {data:null, view:"overview", projectId:null, layout:"list", filters:{q:"",status:"",priority:"",assignee_id:"",project_id:""}, projectsFilter:"active", editor:null};
+const state = {data:null, build:null, view:"overview", projectId:null, layout:"list", filters:{q:"",status:"",priority:"",assignee_id:"",project_id:""}, projectsFilter:"active", editor:null};
 const csrf = $('meta[name="csrf-token"]').content;
 
 function hydrateIcons(root = document) {
@@ -67,35 +68,47 @@ async function api(path, method = "GET", data) {
   return result;
 }
 async function reload() {
-  state.data = await api("/api/bootstrap");
-  $("#workspace-label").textContent = state.data.workspace_name;
-  $(".sidebar-profile strong").textContent = state.data.workspace_name;
-  $(".sidebar-profile .avatar").textContent = initials(state.data.workspace_name);
-  $(".topbar-right .avatar").textContent = initials(state.data.workspace_name);
-  $(".workspace-icon").textContent = initials(state.data.workspace_name).slice(0,1);
+  const [data, build] = await Promise.all([api("/api/bootstrap"), api("/api/status").catch(() => null)]);
+  state.data = data; state.build = build;
+  $("#workspace-label").textContent = data.workspace_name;
+  $(".workspace-avatar").textContent = initials(data.workspace_name);
+  $("#build-label").textContent = build ? (build.commit === "unknown" ? "Local development build" : `Build ${build.version}`) : "";
   renderNavigation(); render();
 }
 function renderNavigation() {
-  const nav = [["overview","Overview","overview"],["projects","Projects","projects"],["tasks","All tasks","tasks"],["team","Team members","team"],["activity","Activity","activity"]];
+  const nav = [["overview","Overview","overview"],["security","Pipeline security","shield"],["projects","Projects","projects"],["tasks","All tasks","tasks"],["team","Team","team"],["activity","Activity","activity"]];
   $("#navigation").innerHTML = nav.map(([id,label,symbol]) => `<a href="#${id}" class="nav-link ${state.view === id || id === "projects" && state.view === "project" ? "active" : ""}" ${state.view === id ? 'aria-current="page"' : ""}>${icon(symbol)}<span>${label}</span>${id === "tasks" ? `<span class="nav-count">${state.data.tasks.filter(t => t.status !== "done" && t.project_status === "active").length}</span>` : ""}</a>`).join("");
   $(".sidebar-settings").classList.toggle("active", state.view === "settings");
 }
-function heading(title, subtitle, actions = "", eyebrow = "YOUR WORKSPACE, IN SYNC") {
-  return `<div class="page-heading"><div><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p class="page-subtitle">${esc(subtitle)}</p></div><div class="heading-actions">${actions}</div></div>`;
+function heading(title, subtitle, actions = "") {
+  return `<div class="page-heading"><div><h1>${esc(title)}</h1><p class="page-subtitle">${esc(subtitle)}</p></div><div class="heading-actions">${actions}</div></div>`;
 }
 function createButton(type = "task", project = "") { return `<button class="button primary" data-action="new-${type}" ${project ? `data-project="${project}"` : ""}>${icon("plus")}New ${type === "member" ? "member" : type}</button>`; }
-function empty(title, description, action = "") { return `<div class="empty-state"><span class="empty-icon">${icon("sparkles")}</span><h3>${esc(title)}</h3><p>${esc(description)}</p>${action}</div>`; }
+function empty(title, description, action = "") { return `<div class="empty-state"><h3>${esc(title)}</h3><p>${esc(description)}</p>${action}</div>`; }
 function activeTasks() { return state.data.tasks.filter(t => t.project_status === "active"); }
 
+function projectTrack(project) {
+  const total = project.task_count, done = project.completed_count;
+  const label = `${project.name}: ${done} of ${total} tasks done`;
+  if (!total || total > 12) return `<progress class="${color(project.color)}" value="${done}" max="${total || 1}" aria-label="${esc(label)}"></progress>`;
+  const x = i => total === 1 ? 100 : 8 + i * 184 / (total - 1);
+  return `<svg class="track ${color(project.color)}" viewBox="0 0 200 16" role="img" aria-label="${esc(label)}"><path class="track-rest" d="M8 8H192"/>${done > 1 ? `<path class="track-done" d="M8 8H${x(done - 1)}"/>` : ""}${Array.from({length:total}, (_,i) => `<circle class="${i < done ? "stop-done" : "stop-rest"}" cx="${x(i)}" cy="8" r="5"/>`).join("")}</svg>`;
+}
+function projectMembers(project) {
+  const ids = new Set(state.data.tasks.filter(t => t.project_id === project.id).map(t => t.assignee_id));
+  const members = state.data.users.filter(u => ids.has(u.id));
+  return `<div class="avatar-stack">${members.slice(0,4).map(u => avatar(u.name,u.color)).join("") || '<span class="date-text">Unassigned</span>'}</div>`;
+}
+function projectDue(project) { return project.status === "archived" ? "Archived" : project.due_date ? `Due ${esc(shortDate(project.due_date))}` : "No due date"; }
 function projectCard(project) {
-  const percent = project.task_count ? Math.round(project.completed_count / project.task_count * 100) : 0;
-  const memberIds = [...new Set(state.data.tasks.filter(t => t.project_id === project.id && t.assignee_id).map(t => t.assignee_id))];
-  const members = state.data.users.filter(u => memberIds.includes(u.id));
-  return `<article class="project-card"><div class="project-card-head"><a href="#project/${project.id}" class="project-symbol ${color(project.color)}" aria-label="Open ${esc(project.name)}">${icon("projects")}</a><button class="icon-button" data-action="edit-project" data-id="${project.id}" aria-label="Edit ${esc(project.name)}">${icon("more")}</button></div><h3><a href="#project/${project.id}">${esc(project.name)}</a></h3><p>${esc(project.description || "A fresh space for your next idea.")}</p><div class="progress-label"><span>${project.completed_count} of ${project.task_count} tasks</span><strong>${percent}%</strong></div><progress class="${color(project.color)}" value="${percent}" max="100" aria-label="${esc(project.name)} completion: ${percent}%"></progress><div class="project-card-footer"><div class="avatar-stack">${members.slice(0,4).map(u => avatar(u.name,u.color)).join("") || '<span class="date-text">No assignees yet</span>'}</div><span class="project-due">${icon(project.status === "archived" ? "archive" : "calendar")}${project.status === "archived" ? "Archived" : esc(shortDate(project.due_date))}</span></div></article>`;
+  return `<article class="project-card"><div class="project-card-head"><h2><a href="#project/${project.id}">${esc(project.name)}</a></h2><button class="icon-button" data-action="edit-project" data-id="${project.id}" aria-label="Edit ${esc(project.name)}">${icon("more")}</button></div><p>${esc(project.description || "No description yet.")}</p>${projectTrack(project)}<div class="progress-label">${project.completed_count} of ${project.task_count} tasks done</div><div class="project-card-footer">${projectMembers(project)}<span class="date-text">${projectDue(project)}</span></div></article>`;
+}
+function projectRow(project) {
+  return `<li class="project-row"><div class="project-row-name"><a href="#project/${project.id}">${esc(project.name)}</a><p>${esc(project.description || "No description yet.")}</p></div><div class="project-row-track">${projectTrack(project)}<span>${project.completed_count} of ${project.task_count} done</span></div>${projectMembers(project)}<span class="date-text">${projectDue(project)}</span></li>`;
 }
 function taskTable(tasks, compact = false) {
-  if (!tasks.length) return empty("A clear view ahead", "No tasks match this view. Add a task or adjust your filters.", createButton("task", state.projectId));
-  return `<div class="panel task-table-wrap"><table class="task-table"><thead><tr><th scope="col">Task name</th>${compact ? "" : '<th scope="col">Project</th>'}<th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Due date</th><th scope="col">Owner</th></tr></thead><tbody>${tasks.map(task => `<tr><td><div class="task-title-cell"><button class="complete-button ${task.status === "done" ? "done" : ""}" data-action="toggle-task" data-id="${task.id}" aria-label="${task.status === "done" ? "Reopen" : "Complete"} ${esc(task.title)}" ${task.project_status === "archived" ? "disabled" : ""}>${task.status === "done" ? icon("check") : ""}</button><div><button class="task-title-button ${task.status === "done" ? "completed-title" : ""}" data-action="edit-task" data-id="${task.id}">${esc(task.title)}</button><div class="task-id">DF-${String(task.id).padStart(3,"0")}${compact ? ` <span>· ${esc(task.project_name)}</span>` : ""}</div></div></div></td>${compact ? "" : `<td><a class="table-project" href="#project/${task.project_id}">${esc(task.project_name)}</a></td>`}<td>${statusBadge(task.status)}</td><td>${priorityBadge(task.priority)}</td><td>${dueLabel(task)}</td><td>${task.assignee_name ? avatar(task.assignee_name,task.assignee_color) : '<span class="avatar small muted-avatar" title="Unassigned">–</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+  if (!tasks.length) return empty("No tasks here", "Add a task, or change the filters to see more.", createButton("task", state.projectId));
+  return `<div class="panel task-table-wrap"><table class="task-table"><thead><tr><th scope="col">Task</th>${compact ? "" : '<th scope="col">Project</th>'}<th scope="col">Status</th><th scope="col">Priority</th><th scope="col">Due</th><th scope="col">Owner</th></tr></thead><tbody>${tasks.map(task => `<tr><td><div class="task-title-cell"><button class="complete-button ${task.status === "done" ? "done" : ""}" data-action="toggle-task" data-id="${task.id}" aria-label="${task.status === "done" ? "Reopen" : "Complete"} ${esc(task.title)}" ${task.project_status === "archived" ? "disabled" : ""}>${task.status === "done" ? icon("check") : ""}</button><div><button class="task-title-button ${task.status === "done" ? "completed-title" : ""}" data-action="edit-task" data-id="${task.id}">${esc(task.title)}</button><div class="task-id">DF-${String(task.id).padStart(3,"0")}${compact ? ` in ${esc(task.project_name)}` : ""}</div></div></div></td>${compact ? "" : `<td><a class="table-project" href="#project/${task.project_id}">${esc(task.project_name)}</a></td>`}<td>${statusBadge(task.status)}</td><td>${priorityBadge(task.priority)}</td><td>${dueLabel(task)}</td><td>${task.assignee_name ? avatar(task.assignee_name,task.assignee_color) : '<span class="avatar small muted-avatar" title="Unassigned">–</span>'}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function activityItems(items) {
   return items.map(item => `<div class="activity-item"><span class="activity-icon">${icon(({task:"checkcircle",project:"projects",member:"team",workspace:"sparkles"})[item.entity])}</span><div class="activity-copy"><p>${esc(item.message)}</p><time datetime="${esc(item.created_at)}">${esc(relativeDate(item.created_at))}</time></div></div>`).join("");
@@ -103,30 +116,62 @@ function activityItems(items) {
 function weeklyChart(tasks) {
   const days = Array.from({length:7}, (_,i) => { const d = new Date(state.data.today + "T12:00:00"); d.setDate(d.getDate() - 6 + i); return d; });
   const counts = days.map(d => tasks.filter(t => t.completed_at?.slice(0,10) === `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`).length);
-  const maximum = Math.max(1,...counts);
-  return `<div class="panel weekly-panel"><div class="weekly-head"><h2>A little progress, every day</h2><span>Last 7 days</span></div><div class="weekly-graph"><div class="weekly-summary"><strong>${counts.reduce((a,b)=>a+b,0)}</strong><span>tasks completed</span></div><svg viewBox="0 0 350 85" role="img" aria-label="Tasks completed over the last seven days: ${counts.join(", ")}">${days.map((d,i)=>{const h=counts[i]/maximum*48;return `<rect class="chart-bar ${i===6 ? "current" : ""}" x="${i*49+12}" y="${60-h}" width="22" height="${Math.max(3,h)}" rx="4"/><text class="chart-day" x="${i*49+23}" y="80" text-anchor="middle">${esc(d.toLocaleDateString("en-GB",{weekday:"short"}))}</text>`;}).join("")}</svg></div></div>`;
+  const maximum = Math.max(1,...counts), total = counts.reduce((a,b)=>a+b,0);
+  return `<section class="panel side-panel"><h2>Finished in the last 7 days</h2><p class="weekly-total">${total} ${total === 1 ? "task" : "tasks"}</p><svg class="weekly-graph" viewBox="0 0 280 92" role="img" aria-label="Tasks finished each day over the last seven days: ${counts.join(", ")}">${days.map((d,i)=>{const h=counts[i]/maximum*60;return `<rect class="chart-bar ${counts[i] ? "filled" : ""}" x="${i*40+6}" y="${68-Math.max(3,h)}" width="28" height="${Math.max(3,h)}"/><text class="chart-day" x="${i*40+20}" y="87" text-anchor="middle">${esc(d.toLocaleDateString("en-GB",{weekday:"short"}))}</text>`;}).join("")}</svg></section>`;
 }
 function overview() {
   const projects = state.data.projects.filter(p => p.status === "active");
-  const tasks = activeTasks(), done = tasks.filter(t=>t.status==="done").length;
-  const open = tasks.length - done, percent = tasks.length ? Math.round(done/tasks.length*100) : 0;
+  const tasks = activeTasks(), count = key => tasks.filter(t=>t.status===key).length;
   const overdue = tasks.filter(t=>t.status!=="done" && t.due_date && t.due_date<state.data.today).length;
-  const upcoming = tasks.filter(t=>t.status!=="done").sort((a,b)=>(a.due_date || "9999").localeCompare(b.due_date || "9999")).slice(0,5);
-  const stats = [
-    ["Active projects",projects.length,"projects","violet",`${state.data.projects.filter(p=>p.status==="archived").length} archived projects`,false],
-    ["Open tasks",open,"tasks","blue",`${overdue} ${overdue===1 ? "task needs" : "tasks need"} attention`,false],
-    ["Completed tasks",done,"checkcircle","teal","Small wins, real progress",true],
-    ["Completion rate",`${percent}%`,"trend","amber",`${done} of ${tasks.length} tasks complete`,false],
-  ];
-  return heading("Let's make progress.","A little clarity for everything you're working on.",`<span class="date-label">${icon("calendar")}${esc(new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}))}</span>${createButton()}`)+
-    `<div class="stat-grid">${stats.map(([label,value,symbol,tint,foot,positive])=>`<article class="stat-card"><div class="stat-head"><span>${label}</span><span class="stat-icon ${tint}">${icon(symbol)}</span></div><div class="stat-number">${value}</div><div class="stat-foot ${positive ? "stat-positive" : ""}">${icon(positive ? "trend" : "clock")}${foot}</div></article>`).join("")}</div>
-    <div class="dashboard-grid"><div><section><div class="section-heading"><div><h2>Projects in motion</h2><span class="count-label">${projects.length}</span></div><a class="text-button" href="#projects">View all projects ${icon("arrow")}</a></div><div class="project-grid overview-projects">${projects.length ? projects.slice(0,3).map(projectCard).join("") : empty("Your next idea belongs here", "Start a project and turn your ideas into a plan.", createButton("project"))}</div></section><section class="task-section"><div class="section-heading"><h2>Up next</h2><a class="text-button" href="#tasks">View all tasks ${icon("arrow")}</a></div>${taskTable(upcoming,true)}</section>${weeklyChart(tasks)}</div>
-    <aside class="dashboard-side"><section class="panel"><div class="panel-header"><div><h2>Task overview</h2><p class="panel-subtitle">Every step counts.</p></div>${icon("overview")}</div><div class="completion-chart"><div class="donut-wrap"><svg viewBox="0 0 146 146" aria-hidden="true"><circle class="donut-track" cx="73" cy="73" r="56"/><circle class="donut-value" cx="73" cy="73" r="56" stroke-dasharray="${percent*3.5186} 351.86"/></svg><div class="donut-label"><strong>${percent}%</strong><span>completed</span></div></div><div class="chart-legend">${Object.entries(statuses).map(([key,label])=>`<span class="legend-item"><span class="legend-dot ${key}"></span>${label}<strong>${tasks.filter(t=>t.status===key).length}</strong></span>`).join("")}</div></div></section><section class="panel"><div class="panel-header"><h2>Recent activity</h2><span class="count-label">LIVE</span></div><div class="activity-list">${activityItems(state.data.activity.slice(0,5)) || '<p class="section-note">Your workspace story starts here.</p>'}</div><div class="activity-footer"><a href="#activity" class="text-button">View all activity ${icon("arrow")}</a></div></section></aside></div>`;
+  const upcoming = tasks.filter(t=>t.status!=="done").sort((a,b)=>(a.due_date || "9999").localeCompare(b.due_date || "9999")).slice(0,6);
+  let offset = 0;
+  const segments = ["done","review","in_progress","todo"].map(key => { const width = tasks.length ? count(key)/tasks.length*1000 : 0; const bar = `<rect class="fill-${key}" x="${offset}" y="0" width="${Math.max(0,offset + width < 999 ? width-3 : width)}" height="12"/>`; offset += width; return bar; }).join("");
+  const today = new Date(state.data.today + "T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  return heading("Overview",today,createButton()) +
+    `<section class="panel summary" aria-label="Task summary"><dl>${["done","review","in_progress","todo"].map(key=>`<div><dt><span class="key fill-${key}"></span>${statuses[key]}</dt><dd>${count(key)}</dd></div>`).join("")}<div class="${overdue ? "summary-alert" : ""}"><dt>Overdue</dt><dd>${overdue}</dd></div></dl><svg class="summary-bar" viewBox="0 0 1000 12" preserveAspectRatio="none" aria-hidden="true">${segments}</svg></section>
+    <div class="dashboard-grid"><div><section><div class="section-heading"><h2>Projects</h2><a class="text-button" href="#projects">All projects</a></div>${projects.length ? `<ul class="panel project-list">${projects.slice(0,4).map(projectRow).join("")}</ul>` : empty("No active projects", "Create a project to start organizing tasks.", createButton("project"))}</section><section class="task-section"><div class="section-heading"><h2>Due next</h2><a class="text-button" href="#tasks">All tasks</a></div>${taskTable(upcoming,true)}</section></div>
+    <aside class="dashboard-side"><section class="panel side-panel"><div class="section-heading"><h2>Recent activity</h2><a href="#activity" class="text-button">All activity</a></div>${activityItems(state.data.activity.slice(0,5)) || '<p class="section-note">No activity yet.</p>'}</section>${weeklyChart(tasks)}</aside></div>`;
+}
+// Archived audit results (18 November 2026). They describe recorded Jenkins runs,
+// not the build that is currently serving this page.
+const stations = [["Commit",""],["Secrets","Gitleaks"],["Code","Semgrep"],["Dependencies","Trivy"],["Build",""],["Image","Trivy"],["Deploy",""]];
+const runs = [
+  {title:"Unreviewed branch", note:"Before hardening", kind:"unsafe", stops:[0,4,6], end:6, remark:[4,"Deploy key printed in log"], outcome:"Deployed unchecked"},
+  {title:"Commit with a fake secret", note:"After hardening", kind:"blocked", stops:[0], end:1, remark:[1,"1 leak found"], outcome:"Blocked"},
+  {title:"Clean commit on main", note:"After hardening", kind:"safe", stops:[0,1,2,3,4,5,6], end:6, outcome:"Deployed"},
+];
+const changes = [
+  ["Deploy key","Readable by every build","Release job only, masked"],
+  ["Pipeline definition","Taken from the branch being built","Owned by the administrator"],
+  ["Jenkins","Root, with the host Docker socket","Non-root, on an isolated agent"],
+  ["Image registry","HTTP, no login","HTTPS, login required"],
+  ["SQL injection test","Returned all 3 users","Returned 0 users"],
+  ["High and critical image findings","4,000","0"],
+];
+function pipelineDiagram() {
+  const x = i => 252 + i * 119, y = i => 106 + i * 80;
+  const guides = stations.map(([name,tool],i) => `<path class="guide" d="M${x(i)} 66V${y(2) + 20}"/><text class="station" x="${x(i)}" y="${tool ? 26 : 44}" text-anchor="middle">${name}</text>${tool ? `<text class="station-tool" x="${x(i)}" y="46" text-anchor="middle">${tool}</text>` : ""}`).join("");
+  const lines = runs.map((run,row) => {
+    const top = y(row), halted = run.kind === "blocked";
+    const rest = halted ? `<path class="line-rest" d="M${x(run.end) + 20} ${top}H${x(6)}"/>${stations.map((_,i) => i > run.end ? `<circle class="stop-skipped" cx="${x(i)}" cy="${top}" r="6"/>` : "").join("")}` : "";
+    const stops = run.stops.map(i => `<circle class="stop" cx="${x(i)}" cy="${top}" r="9"/>${run.kind === "safe" && i ? `<path class="tick" d="m${x(i) - 4} ${top}l3 3 5-6"/>` : ""}`).join("");
+    const signal = halted ? `<path class="signal-stop" d="M${x(run.end)} ${top - 17}V${top + 17}"/>` : "";
+    const remark = run.remark ? `<text class="remark" x="${x(run.remark[0])}" y="${top + 34}" text-anchor="middle">${run.remark[1]}</text>` : "";
+    return `<g class="run ${run.kind}"><text class="run-title" x="0" y="${top - 2}">${run.title}</text><text class="run-note" x="0" y="${top + 18}">${run.note}</text>${rest}<path class="line" pathLength="1" d="M${x(0)} ${top}H${x(run.end) - (halted ? 4 : 0)}"/>${stops}${signal}${remark}<text class="outcome" x="${x(6) + 26}" y="${top + 5}">${run.outcome}</text></g>`;
+  }).join("");
+  return `<div class="diagram-scroll" tabindex="0" role="group" aria-label="Pipeline diagram"><svg class="diagram" viewBox="0 0 1150 306" role="img" aria-label="Three recorded pipeline runs. Before hardening, an unreviewed branch skipped every check, printed the deploy key and was deployed. After hardening, a commit with a fake secret was blocked at secret detection, and a clean commit passed every check and was deployed.">${guides}${lines}</svg></div>`;
+}
+function securityPage() {
+  const build = state.build || {}, local = !build.commit || build.commit === "unknown";
+  return heading("Pipeline security","What happens to a commit on its way to production, before and after hardening the pipeline.",'<span class="recorded">Recorded 18 November 2026</span>') +
+    `<section class="panel diagram-panel" aria-label="Recorded pipeline runs">${pipelineDiagram()}</section>
+    <div class="dashboard-grid"><section class="panel task-table-wrap"><table class="compare-table"><thead><tr><th scope="col">What changed</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>${changes.map(([label,before,after])=>`<tr><th scope="row">${label}</th><td class="was">${before}</td><td class="now">${after}</td></tr>`).join("")}</tbody></table></section>
+    <aside class="dashboard-side"><section class="panel side-panel"><h2>Now running</h2><dl class="facts"><div><dt>Version</dt><dd>${esc(local ? "Local development" : build.version)}</dd></div><div><dt>Commit</dt><dd>${esc(local ? "Not built by the pipeline" : build.commit.slice(0,12))}</dd></div></dl></section><section class="panel side-panel"><h2>Known limits</h2><ul class="limits"><li>The isolated Docker service still runs in privileged mode.</li><li>Images are not signed yet.</li><li>Zero findings covers known high and critical issues on the recorded date.</li></ul></section></aside></div>`;
 }
 function projectsPage() {
   const projects = state.data.projects.filter(p => p.status === state.projectsFilter);
-  return heading("Room for your next big idea.","Bring your projects, people and plans together.",createButton("project"),"PROJECTS") +
-    `<div class="filter-bar"><div class="segmented"><button class="segment ${state.projectsFilter==="active" ? "active" : ""}" data-action="project-filter" data-filter="active">Active projects</button><button class="segment ${state.projectsFilter==="archived" ? "active" : ""}" data-action="project-filter" data-filter="archived">Archived</button></div><span class="filter-count">${projects.length} ${projects.length===1 ? "project" : "projects"}</span></div><div class="project-grid">${projects.length ? projects.map(projectCard).join("") : empty(state.projectsFilter==="archived" ? "No archived projects" : "Make space for something great",state.projectsFilter==="archived" ? "Archived projects stay here with their tasks and history." : "Create your first project to start organizing your work.",state.projectsFilter==="active" ? createButton("project") : "")}</div>`;
+  return heading("Projects","Each stop on a line is a task. Filled stops are done.",createButton("project")) +
+    `<div class="filter-bar"><div class="segmented"><button class="segment ${state.projectsFilter==="active" ? "active" : ""}" data-action="project-filter" data-filter="active">Active</button><button class="segment ${state.projectsFilter==="archived" ? "active" : ""}" data-action="project-filter" data-filter="archived">Archived</button></div><span class="filter-count">${projects.length} ${projects.length===1 ? "project" : "projects"}</span></div><div class="project-grid">${projects.length ? projects.map(projectCard).join("") : empty(state.projectsFilter==="archived" ? "No archived projects" : "No active projects",state.projectsFilter==="archived" ? "Archived projects stay here with their tasks and history." : "Create a project to start organizing tasks.",state.projectsFilter==="active" ? createButton("project") : "")}</div>`;
 }
 function options(values, selected, placeholder = "") {
   return (placeholder ? `<option value="">${esc(placeholder)}</option>` : "") + values.map(([value,label])=>`<option value="${esc(value)}" ${String(value)===String(selected) ? "selected" : ""}>${esc(label)}</option>`).join("");
@@ -141,45 +186,44 @@ function board(tasks, projectId) {
 }
 function tasksPage(projectId = null) {
   const project = projectId ? state.data.projects.find(p=>p.id===projectId) : null;
-  if (projectId && !project) return heading("Project not found", "This project may no longer exist.") + empty("Let's get you back", "Choose a project from your workspace.", '<a class="button primary" href="#projects">View projects</a>');
-  const tasks = filteredTasks(projectId), percent = project?.task_count ? Math.round(project.completed_count/project.task_count*100) : 0;
-  let html = heading(project ? project.name : "Good work starts with a plan.",project ? "A shared view of what matters next." : "One place for every task. Nothing slips through.",`${project ? `<button class="button secondary" data-action="edit-project" data-id="${project.id}">${icon("edit")}Edit project</button>` : '<a href="/api/export/tasks.csv" class="button secondary">'+icon("download")+'Export CSV</a>'}${!project || project.status==="active" ? createButton("task",projectId) : ""}`,project ? "PROJECT BOARD" : "ALL TASKS");
-  if (project) html += `<div class="panel project-detail-banner"><span class="project-symbol ${color(project.color)}">${icon("projects")}</span><div class="project-detail-copy"><h2>${esc(project.name)}</h2><p>${esc(project.description || "No description yet.")}</p></div><div class="project-detail-progress"><div class="progress-label"><span>${project.completed_count}/${project.task_count} complete</span><strong>${percent}%</strong></div><progress class="${color(project.color)}" value="${percent}" max="100" aria-label="Project completion"></progress></div></div>${project.status==="archived" ? '<div class="archive-notice">'+icon("archive")+'This project is archived. Restore it in Edit project to continue working.</div>' : ""}`;
-  html += `<div class="filter-bar"><label class="filter-search">${icon("search")}<input class="filter-input" id="task-search" type="search" maxlength="200" placeholder="Find a task…" aria-label="Find a task" value="${esc(state.filters.q)}"></label><select class="filter-select" data-filter="status" aria-label="Filter by status">${options(Object.entries(statuses),state.filters.status,"All statuses")}</select><select class="filter-select" data-filter="priority" aria-label="Filter by priority">${options([["high","High priority"],["medium","Medium priority"],["low","Low priority"]],state.filters.priority,"All priorities")}</select><select class="filter-select" data-filter="assignee_id" aria-label="Filter by owner">${options(state.data.users.map(u=>[u.id,u.name]),state.filters.assignee_id,"Everyone")}</select><div class="segmented"><button class="segment ${state.layout==="list" ? "active" : ""}" data-action="layout" data-layout="list" aria-label="List view">${icon("list")}List</button><button class="segment ${state.layout==="board" ? "active" : ""}" data-action="layout" data-layout="board" aria-label="Board view">${icon("board")}Board</button></div><span class="filter-count" id="task-count">${tasks.length} tasks</span></div><div id="task-results">${state.layout==="board" ? board(tasks,projectId) : taskTable(tasks)}</div>`;
+  if (projectId && !project) return heading("Project not found", "This project may no longer exist.") + empty("Nothing to show", "Choose a project from your workspace.", '<a class="button primary" href="#projects">View projects</a>');
+  const tasks = filteredTasks(projectId);
+  let html = heading(project ? project.name : "All tasks",project ? project.description || "No description yet." : "Every task from your active projects.",`${project ? `<button class="button secondary" data-action="edit-project" data-id="${project.id}">${icon("edit")}Edit project</button>` : '<a href="/api/export/tasks.csv" class="button secondary">'+icon("download")+'Export CSV</a>'}${!project || project.status==="active" ? createButton("task",projectId) : ""}`);
+  if (project) html += `<div class="project-progress">${projectTrack(project)}<span>${project.completed_count} of ${project.task_count} tasks done</span></div>${project.status==="archived" ? '<div class="archive-notice">'+icon("archive")+'This project is archived. Restore it in Edit project to continue working.</div>' : ""}`;
+  html += `<div class="filter-bar"><label class="filter-search">${icon("search")}<input class="filter-input" id="task-search" type="search" maxlength="200" placeholder="Find a task" aria-label="Find a task" value="${esc(state.filters.q)}"></label><select class="filter-select" data-filter="status" aria-label="Filter by status">${options(Object.entries(statuses),state.filters.status,"All statuses")}</select><select class="filter-select" data-filter="priority" aria-label="Filter by priority">${options([["high","High priority"],["medium","Medium priority"],["low","Low priority"]],state.filters.priority,"All priorities")}</select><select class="filter-select" data-filter="assignee_id" aria-label="Filter by owner">${options(state.data.users.map(u=>[u.id,u.name]),state.filters.assignee_id,"Everyone")}</select><div class="segmented"><button class="segment ${state.layout==="list" ? "active" : ""}" data-action="layout" data-layout="list" aria-label="List view">${icon("list")}List</button><button class="segment ${state.layout==="board" ? "active" : ""}" data-action="layout" data-layout="board" aria-label="Board view">${icon("board")}Board</button></div><span class="filter-count" id="task-count">${tasks.length} tasks</span></div><div id="task-results">${state.layout==="board" ? board(tasks,projectId) : taskTable(tasks)}</div>`;
   return html;
 }
 function teamPage() {
-  return heading("Great things are a team effort.","The people turning ideas into finished work.",createButton("member"),"TEAM MEMBERS") +
-    `<div class="team-grid">${state.data.users.map(u=>`<article class="member-card"><div class="member-top">${avatar(u.name,u.color,"large")}<button class="icon-button" data-action="edit-member" data-id="${u.id}" aria-label="Edit ${esc(u.name)}">${icon("more")}</button></div><h2>${esc(u.name)}</h2><p class="member-email">${esc(u.email)}</p><span class="member-role">${esc(u.role)}</span><div class="member-workload"><span>Open tasks</span><strong>${u.task_count} assigned</strong></div></article>`).join("") || empty("Your people, together", "Add a team member and start sharing the work.",createButton("member"))}</div><p class="team-note">${icon("info")}This is your shared local team directory. Adding a member does not send an email or create a login account.</p>`;
+  return heading("Team","People you can assign tasks to.",createButton("member")) +
+    `<div class="team-grid">${state.data.users.map(u=>`<article class="member-card"><div class="member-top">${avatar(u.name,u.color,"large")}<button class="icon-button" data-action="edit-member" data-id="${u.id}" aria-label="Edit ${esc(u.name)}">${icon("more")}</button></div><h2>${esc(u.name)}</h2><p class="member-email">${esc(u.email)}</p><span class="member-role">${esc(u.role)}</span><div class="member-workload"><span>Open tasks</span><strong>${u.task_count}</strong></div></article>`).join("") || empty("No team members", "Add someone to start assigning tasks.",createButton("member"))}</div><p class="section-note">Adding a member does not send an email or create a login.</p>`;
 }
 function activityPage() {
-  return heading("Every small step, remembered.","A timeline of changes across your workspace.","","ACTIVITY") + `<div class="panel activity-page"><div class="panel-header"><h2>Workspace timeline</h2><span class="count-label">Latest ${state.data.activity.length}</span></div><div class="activity-list">${activityItems(state.data.activity) || '<p class="section-note">No activity yet.</p>'}</div></div>`;
+  return heading("Activity","The latest changes in this workspace.") + `<div class="panel activity-page"><div class="activity-list">${activityItems(state.data.activity) || '<p class="section-note">No activity yet.</p>'}</div></div>`;
 }
 function settingsPage() {
-  return heading("Make this space yours.","A few essentials to keep your workspace running smoothly.","","SETTINGS") + `<div class="settings-grid"><section class="panel settings-card"><h2>Workspace details</h2><p>Give your shared space a name that feels like your team.</p><form id="settings-form"><div class="field"><label for="workspace-name">Workspace name</label><input id="workspace-name" name="workspace_name" value="${esc(state.data.workspace_name)}" required maxlength="60" autocomplete="organization"></div><button class="button primary" type="submit">Save changes ${icon("check")}</button></form><div class="storage-note">${icon("info")} Your changes are saved automatically in this workspace's persistent database. Projects, tasks and team members survive application restarts.</div></section><section class="panel settings-card"><h2>Your development tools</h2><p>Open the local services connected to this project.</p><a class="integration-link" href="http://localhost:3300/devsecops/target-app" target="_blank" rel="noopener"><div><strong>Gitea</strong><span>Source code and version history</span></div>${icon("external")}</a><a class="integration-link" href="http://localhost:8180/job/release/job/sprint4-main/" target="_blank" rel="noopener"><div><strong>Jenkins</strong><span>Builds, quality checks and releases</span></div>${icon("external")}</a><a class="integration-link" href="/api/export/tasks.csv"><div><strong>Export your tasks</strong><span>Download your workspace as a CSV</span></div>${icon("download")}</a><p class="section-note">A shared workspace on this computer. It has no user authentication and should stay bound to localhost.</p></section></div>`;
+  return heading("Settings","Workspace name, connected tools and data export.") + `<div class="settings-grid"><section class="panel settings-card"><h2>Workspace</h2><form id="settings-form"><div class="field"><label for="workspace-name">Workspace name</label><input id="workspace-name" name="workspace_name" value="${esc(state.data.workspace_name)}" required maxlength="60" autocomplete="organization"></div><button class="button primary" type="submit">Save changes</button></form><p class="section-note">Projects, tasks and team members are kept when the application restarts.</p></section><section class="panel settings-card"><h2>Connected tools</h2><a class="integration-link" href="http://localhost:3300/devsecops/target-app" target="_blank" rel="noopener"><div><strong>Gitea</strong><span>Source code and version history</span></div>${icon("external")}</a><a class="integration-link" href="http://localhost:8180/job/release/job/sprint4-main/" target="_blank" rel="noopener"><div><strong>Jenkins</strong><span>Builds, quality checks and releases</span></div>${icon("external")}</a><a class="integration-link" href="/api/export/tasks.csv"><div><strong>Export tasks</strong><span>Download every task as a CSV file</span></div>${icon("download")}</a><p class="section-note">This application has no user login. Keep it bound to localhost.</p></section></div>`;
 }
 function render() {
   if (!state.data) return;
-  const labels = {overview:"Overview",projects:"Projects",tasks:"All tasks",team:"Team members",activity:"Activity",settings:"Settings",project:"Project board"};
-  $("#breadcrumb").textContent = labels[state.view] || "Overview";
-  document.title = `${labels[state.view] || "Overview"} · DevFlow`;
-  const views = {overview,projects:projectsPage,tasks:tasksPage,team:teamPage,activity:activityPage,settings:settingsPage,project:()=>tasksPage(state.projectId)};
+  const labels = {overview:"Overview",security:"Pipeline security",projects:"Projects",tasks:"All tasks",team:"Team",activity:"Activity",settings:"Settings",project:"Project board"};
+  document.title = `${labels[state.view] || "Overview"} | DevSecOps Penetration Testing`;
+  const views = {overview,security:securityPage,projects:projectsPage,tasks:tasksPage,team:teamPage,activity:activityPage,settings:settingsPage,project:()=>tasksPage(state.projectId)};
   $("#main").innerHTML = (views[state.view] || overview)();
 }
 function route() {
   const parts = (location.hash.slice(1) || "overview").split("/");
-  const allowed = ["overview","projects","tasks","team","activity","settings","project"];
+  const allowed = ["overview","security","projects","tasks","team","activity","settings","project"];
   state.view = allowed.includes(parts[0]) ? parts[0] : "overview";
   state.projectId = state.view === "project" ? Number(parts[1]) : null;
   state.filters = {q:"",status:"",priority:"",assignee_id:"",project_id:""};
   state.layout = state.view === "project" ? "board" : "list";
-  $("#sidebar").classList.remove("open"); $("#sidebar-shade").classList.remove("open");
+  $("#sidebar").classList.remove("open"); $("#sidebar-shade").classList.remove("open"); $("#menu-toggle").setAttribute("aria-expanded","false");
   if (state.data) { renderNavigation(); render(); }
 }
 
 function field(label, name, value = "", opts = {}) {
   const id = `field-${name}`;
-  const content = opts.select ? `<select name="${name}" id="${id}" ${opts.required ? "required" : ""}>${options(opts.select,value,opts.placeholder || "")}</select>` : opts.textarea ? `<textarea name="${name}" id="${id}" maxlength="${opts.max || 4000}" placeholder="${esc(opts.placeholder || "Add a little context…")}">${esc(value)}</textarea>` : `<input name="${name}" id="${id}" type="${opts.type || "text"}" value="${esc(value)}" ${opts.required ? "required" : ""} maxlength="${opts.max || 160}" placeholder="${esc(opts.placeholder || "")}">`;
+  const content = opts.select ? `<select name="${name}" id="${id}" ${opts.required ? "required" : ""}>${options(opts.select,value,opts.placeholder || "")}</select>` : opts.textarea ? `<textarea name="${name}" id="${id}" maxlength="${opts.max || 4000}" placeholder="${esc(opts.placeholder || "Add details")}">${esc(value)}</textarea>` : `<input name="${name}" id="${id}" type="${opts.type || "text"}" value="${esc(value)}" ${opts.required ? "required" : ""} maxlength="${opts.max || 160}" placeholder="${esc(opts.placeholder || "")}">`;
   return `<div class="field"><label for="${id}">${label}</label>${content}</div>`;
 }
 function colorField(selected = "violet") {
@@ -194,12 +238,12 @@ function openEditor(type, id, defaults = {}) {
   state.editor = {type,id:id ? Number(id) : null};
   $("#dialog-title").textContent = `${id ? "Edit" : "Create"} ${type === "member" ? "team member" : type}`;
   $("#save-button").textContent = id ? "Save changes" : `Create ${type}`;
-  $("#dialog-eyebrow").textContent = id && type === "task" ? `TASK DF-${String(id).padStart(3,"0")}` : "A LITTLE ORGANIZATION GOES A LONG WAY";
+  $("#dialog-ref").textContent = id && type === "task" ? `DF-${String(id).padStart(3,"0")}` : "";
   $("#form-error").textContent = "";
   if (type === "task") {
     $("#dialog-fields").innerHTML = field("Task title","title",item.title,{required:true,placeholder:"What needs to get done?"}) + field("Description","description",item.description,{textarea:true}) + `<div class="field-grid">${field("Project","project_id",item.project_id || state.projectId || state.data.projects.find(p=>p.status==="active").id,{select:state.data.projects.filter(p=>p.status==="active").map(p=>[p.id,p.name]),required:true})}${field("Assignee","assignee_id",item.assignee_id || "",{select:[["","Unassigned"],...state.data.users.map(u=>[u.id,u.name])]})}${field("Status","status",item.status || "todo",{select:Object.entries(statuses)})}${field("Priority","priority",item.priority || "medium",{select:[["low","Low"],["medium","Medium"],["high","High"]]})}${field("Due date","due_date",item.due_date,{type:"date"})}</div>`;
   } else if (type === "project") {
-    $("#dialog-fields").innerHTML = field("Project name","name",item.name,{required:true,max:100,placeholder:"Give your next idea a name"}) + field("Description","description",item.description,{textarea:true,max:2000}) + `<div class="field-grid">${field("Target date","due_date",item.due_date,{type:"date"})}${id ? field("Project status","status",item.status,{select:[["active","Active"],["archived","Archived"]]}) : ""}</div>` + colorField(item.color);
+    $("#dialog-fields").innerHTML = field("Project name","name",item.name,{required:true,max:100,placeholder:"e.g. Library website"}) + field("Description","description",item.description,{textarea:true,max:2000}) + `<div class="field-grid">${field("Target date","due_date",item.due_date,{type:"date"})}${id ? field("Project status","status",item.status,{select:[["active","Active"],["archived","Archived"]]}) : ""}</div>` + colorField(item.color);
   } else {
     $("#dialog-fields").innerHTML = field("Full name","name",item.name,{required:true,max:100,placeholder:"e.g. Samira Idrissi"}) + field("Email address","email",item.email,{required:true,type:"email",max:254,placeholder:"name@example.com"}) + field("Role","role",item.role || "developer",{select:["developer","reviewer","operator","designer","manager"].map(r=>[r,r.charAt(0).toUpperCase()+r.slice(1)])}) + colorField(item.color) + '<p class="section-note">Directory entry only. No invitation email is sent.</p>';
   }
@@ -237,16 +281,16 @@ async function confirmDelete(type,id) {
 async function moveTask(id,status) {
   const task = state.data.tasks.find(t=>t.id===Number(id));
   if (!task || task.status === status) return;
-  try { await api(`/api/tasks/${id}`,"PATCH",{status}); await reload(); toast(status === "done" ? "Nice work. Task completed!" : `Task moved to ${statuses[status]}.`); }
+  try { await api(`/api/tasks/${id}`,"PATCH",{status}); await reload(); toast(status === "done" ? "Task done." : `Task moved to ${statuses[status]}.`); }
   catch(error) { toast(error.message,true); }
 }
 function openSearch() { $("#global-search").value = ""; renderSearch(""); $("#search-dialog").showModal(); $("#global-search").focus(); }
 function renderSearch(value) {
   const query = value.trim().toLowerCase();
-  if (!query) { $("#search-results").innerHTML = '<p class="search-empty">What are you looking for?</p>'; return; }
+  if (!query) { $("#search-results").innerHTML = '<p class="search-empty">Type a project or task name.</p>'; return; }
   const projects = state.data.projects.filter(p=>`${p.name} ${p.description}`.toLowerCase().includes(query)).slice(0,5);
   const tasks = state.data.tasks.filter(t=>`${t.title} ${t.description} ${t.project_name}`.toLowerCase().includes(query)).slice(0,8);
-  $("#search-results").innerHTML = (projects.length ? '<p class="search-group">PROJECTS</p>'+projects.map(p=>`<button class="search-result" data-action="search-project" data-id="${p.id}">${icon("projects")}<span><strong>${esc(p.name)}</strong><small>${p.task_count} tasks · ${esc(p.status)}</small></span></button>`).join("") : "") + (tasks.length ? '<p class="search-group">TASKS</p>'+tasks.map(t=>`<button class="search-result" data-action="search-task" data-id="${t.id}">${icon("tasks")}<span><strong>${esc(t.title)}</strong><small>${esc(t.project_name)} · ${esc(statuses[t.status])}</small></span></button>`).join("") : "") || '<p class="search-empty">No matches yet. Try a different phrase.</p>';
+  $("#search-results").innerHTML = (projects.length ? '<p class="search-group">Projects</p>'+projects.map(p=>`<button class="search-result" data-action="search-project" data-id="${p.id}">${icon("projects")}<span><strong>${esc(p.name)}</strong><small>${p.task_count} tasks, ${esc(p.status)}</small></span></button>`).join("") : "") + (tasks.length ? '<p class="search-group">Tasks</p>'+tasks.map(t=>`<button class="search-result" data-action="search-task" data-id="${t.id}">${icon("tasks")}<span><strong>${esc(t.title)}</strong><small>${esc(t.project_name)}, ${esc(statuses[t.status].toLowerCase())}</small></span></button>`).join("") : "") || '<p class="search-empty">No matches. Try another word.</p>';
 }
 
 document.addEventListener("click", event => {
@@ -288,8 +332,8 @@ document.addEventListener("dragleave", event => { const column=event.target.clos
 document.addEventListener("drop", event => { const column=event.target.closest("[data-drop-status]"); if (!column) return; event.preventDefault(); column.classList.remove("drag-over"); moveTask(Number(event.dataTransfer.getData("text/plain")),column.dataset.dropStatus); });
 document.addEventListener("keydown", event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==="k" && state.data) { event.preventDefault(); if (!$("#search-dialog").open && !$("#editor-dialog").open) openSearch(); } });
 $("#menu-toggle").addEventListener("click",()=>{const opened=$("#sidebar").classList.toggle("open"); $("#sidebar-shade").classList.toggle("open",opened); $("#menu-toggle").setAttribute("aria-expanded",String(opened));});
-$("#sidebar-shade").addEventListener("click",()=>{$("#sidebar").classList.remove("open"); $("#sidebar-shade").classList.remove("open");});
+$("#sidebar-shade").addEventListener("click",()=>{$("#sidebar").classList.remove("open"); $("#sidebar-shade").classList.remove("open"); $("#menu-toggle").setAttribute("aria-expanded","false");});
 $("#editor-form").addEventListener("submit",saveEditor);
 window.addEventListener("hashchange",route);
 hydrateIcons(); route();
-reload().catch(error => { $("#main").innerHTML = empty("We couldn't open your workspace",error.message,'<button class="button primary" data-action="retry">Try again</button>'); });
+reload().catch(error => { $("#main").innerHTML = empty("The workspace did not load",error.message,'<button class="button primary" data-action="retry">Try again</button>'); });

@@ -26,7 +26,7 @@ class AppTests(unittest.TestCase):
     def test_index_serves_the_complete_workspace(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("DevFlow", response.text)
+        self.assertIn("<title>DevSecOps Penetration Testing</title>", response.text)
         self.assertIn("/static/app.js", response.text)
         self.assertIn("csrf-token", response.text)
         self.assertIn("/api/users", self.client.get("/api").json["endpoints"])
@@ -164,7 +164,7 @@ class AppTests(unittest.TestCase):
         self.assertIn("SameSite=Strict", fresh.headers["Set-Cookie"])
 
     def test_static_assets_are_served(self):
-        for path in ("/static/app.js", "/static/app.css", "/static/favicon.svg"):
+        for path in ("/static/app.js", "/static/app.css", "/static/favicon.svg", "/static/fonts/barlow-400.woff2"):
             with self.client.get(path) as response:
                 self.assertEqual(response.status_code, 200)
 
